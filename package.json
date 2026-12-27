@@ -1,7 +1,7 @@
 {
   "name": "retro-party-manager",
   "version": "0.1.0",
-  "description": "Puntuaciones y rankings para retro gaming parties",
+  "description": "Scores and rankings for retro gaming parties",
   "private": true,
   "type": "module",
   "engines": {

@@ -45,7 +45,7 @@ export function adminRoutes({ config, store, sessions, photos }) {
   router.post('/parties', (req, res) => {
     const { name, date, copyFrom, copyPlayers, copyGames } = req.body ?? {};
     const id = store.createParty({ name, date, copyFrom, copyPlayers, copyGames });
-    done(req, res, 'Party creada.', `/admin/parties/${id}/juegos`);
+    done(req, res, 'Party creada.', `/admin/parties/${id}/games`);
   });
 
   router.param('partyId', (req, res, next, id) => {
@@ -59,48 +59,48 @@ export function adminRoutes({ config, store, sessions, photos }) {
   };
 
   router.get('/parties/:partyId', partyPage('results', 'Resultados'));
-  router.get('/parties/:partyId/juegos', partyPage('games', 'Juegos'));
+  router.get('/parties/:partyId/games', partyPage('games', 'Juegos'));
   router.get('/parties/:partyId/ranking', partyPage('ranking', 'Ranking'));
-  router.get('/parties/:partyId/ajustes', partyPage('settings', 'Ajustes'));
-  router.get('/parties/:partyId/participantes', partyPage('players', 'Participantes', (req) => ({
+  router.get('/parties/:partyId/settings', partyPage('settings', 'Ajustes'));
+  router.get('/parties/:partyId/players', partyPage('players', 'Participantes', (req) => ({
     baseUrl: config.baseUrl ?? `${req.protocol}://${req.get('host')}`,
   })));
 
-  router.post('/parties/:partyId/ajustes', (req, res) => {
+  router.post('/parties/:partyId/settings', (req, res) => {
     const { party } = res.locals;
     store.updateParty(party.id, { name: req.body?.name, date: req.body?.date, isOpen: req.body?.isOpen });
-    done(req, res, 'Cambios guardados.', `/admin/parties/${party.id}/ajustes`);
+    done(req, res, 'Cambios guardados.', `/admin/parties/${party.id}/settings`);
   });
 
-  router.post('/parties/:partyId/borrar', async (req, res) => {
+  router.post('/parties/:partyId/delete', async (req, res) => {
     await photos.remove(store.deleteParty(res.locals.party.id));
     done(req, res, 'Party borrada.', '/admin');
   });
 
   // Players
 
-  router.post('/parties/:partyId/participantes', (req, res) => {
+  router.post('/parties/:partyId/players', (req, res) => {
     const { party } = res.locals;
     const count = store.addPlayers(party.id, req.body?.names);
     done(req, res, count === 1 ? 'Participante añadido.' : `${count} participantes añadidos.`,
-      `/admin/parties/${party.id}/participantes`);
+      `/admin/parties/${party.id}/players`);
   });
 
-  const playersPage = (player) => `/admin/parties/${player.party_id}/participantes`;
+  const playersPage = (player) => `/admin/parties/${player.party_id}/players`;
 
-  router.post('/participantes/:id', (req, res) => {
+  router.post('/players/:id', (req, res) => {
     const player = store.getPlayer(req.params.id);
     store.renamePlayer(player.id, req.body?.name);
     done(req, res, 'Nombre cambiado.', playersPage(player));
   });
 
-  router.post('/participantes/:id/regenerar', (req, res) => {
+  router.post('/players/:id/regenerate', (req, res) => {
     const player = store.getPlayer(req.params.id);
     store.regenerateAccess(player.id);
     done(req, res, `Nuevo enlace y código para ${player.name}. Los anteriores ya no funcionan.`, playersPage(player));
   });
 
-  router.post('/participantes/:id/borrar', async (req, res) => {
+  router.post('/players/:id/delete', async (req, res) => {
     const player = store.getPlayer(req.params.id);
     await photos.remove(store.deletePlayer(player.id));
     done(req, res, 'Participante borrado.', playersPage(player));
@@ -108,20 +108,20 @@ export function adminRoutes({ config, store, sessions, photos }) {
 
   // Games
 
-  const gamesPage = (partyId) => `/admin/parties/${partyId}/juegos`;
+  const gamesPage = (partyId) => `/admin/parties/${partyId}/games`;
 
-  router.post('/parties/:partyId/juegos', (req, res) => {
+  router.post('/parties/:partyId/games', (req, res) => {
     store.createGame(res.locals.party.id, req.body ?? {});
     done(req, res, 'Juego añadido.', gamesPage(res.locals.party.id));
   });
 
-  router.post('/juegos/:id', (req, res) => {
+  router.post('/games/:id', (req, res) => {
     const game = store.getGame(req.params.id);
     store.updateGame(game.id, req.body ?? {});
     done(req, res, 'Juego guardado.', gamesPage(game.party_id));
   });
 
-  router.post('/juegos/:id/borrar', async (req, res) => {
+  router.post('/games/:id/delete', async (req, res) => {
     const game = store.getGame(req.params.id);
     await photos.remove(store.deleteGame(game.id));
     done(req, res, 'Juego borrado.', gamesPage(game.party_id));
@@ -141,9 +141,9 @@ export function adminRoutes({ config, store, sessions, photos }) {
       result,
     });
 
-  router.get('/juegos/:id/resultados', (req, res) => resultForm(res, store.getGame(req.params.id), null));
+  router.get('/games/:id/results', (req, res) => resultForm(res, store.getGame(req.params.id), null));
 
-  router.post('/juegos/:id/resultados', (req, res) => {
+  router.post('/games/:id/results', (req, res) => {
     const game = store.getGame(req.params.id);
     const { playerId, value, match } = req.body ?? {};
     if (!playerId) throw new UserError('Elige un participante.');
@@ -151,18 +151,18 @@ export function adminRoutes({ config, store, sessions, photos }) {
     done(req, res, 'Resultado añadido.', `/admin/parties/${game.party_id}`);
   });
 
-  router.get('/resultados/:id', (req, res) => {
+  router.get('/results/:id', (req, res) => {
     const result = store.getResult(req.params.id);
     resultForm(res, store.getGame(result.game_id), result);
   });
 
-  router.post('/resultados/:id', (req, res) => {
+  router.post('/results/:id', (req, res) => {
     const result = store.getResult(req.params.id);
     store.correctResult(result.id, { value: req.body?.value, match: req.body?.match });
     done(req, res, 'Resultado corregido.', `/admin/parties/${result.party_id}`);
   });
 
-  router.post('/resultados/:id/borrar', async (req, res) => {
+  router.post('/results/:id/delete', async (req, res) => {
     const result = store.getResult(req.params.id);
     await photos.remove(store.deleteResult(result.id));
     done(req, res, 'Resultado borrado.', `/admin/parties/${result.party_id}`);

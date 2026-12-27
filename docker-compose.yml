@@ -7,9 +7,9 @@ services:
     ports:
       - "3000:3000"
     environment:
-      ADMIN_USER: ${ADMIN_USER:?Falta ADMIN_USER en .env}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Falta ADMIN_PASSWORD en .env}
-      BASE_URL: ${BASE_URL:?Falta BASE_URL en .env}
+      ADMIN_USER: ${ADMIN_USER:?ADMIN_USER is missing in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is missing in .env}
+      BASE_URL: ${BASE_URL:?BASE_URL is missing in .env}
       TRUST_PROXY: ${TRUST_PROXY:-1}
       TZ: ${TZ:-Europe/Madrid}
     volumes:

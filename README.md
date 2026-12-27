@@ -1,54 +1,50 @@
 # Retro Party Manager
 
-Web para apuntar puntuaciones y ver rankings en retro gaming parties. Está pensada para el móvil.
+A mobile-first web app to record scores and see rankings at retro gaming parties. The user interface is in Spanish.
 
-- **Admin** (`/admin`, con usuario y contraseña): crea parties, participantes y juegos, reparte los accesos y corrige resultados.
-- **Participantes**: entran con un enlace personal o un código, sin contraseña. Apuntan resultados, con foto si quieren, y ven los rankings.
+- **Admin** (`/admin`, with user name and password): creates parties, players and games, hands out access links and corrects results.
+- **Players**: enter with a personal link or a code, with no password. They record results, with an optional photo, and see the rankings.
 
-## Instalar en Unraid
+## Install on Unraid
 
-La imagen se publica en `ghcr.io/dodert/retro-party-manager:latest` cada vez que cambia `main`.
+The image is published to `ghcr.io/dodert/retro-party-manager:latest` every time `main` changes.
 
-1. **Da acceso a la imagen.** Si el paquete es privado, crea en GitHub un [token clásico con permiso `read:packages`](https://github.com/settings/tokens/new?scopes=read:packages) y ejecuta esto en la terminal de Unraid. Te pedirá el token como contraseña.
-   ```sh
-   docker login ghcr.io -u dodert
-   ```
-2. **Copia la plantilla** [`unraid/retro-party-manager.xml`](unraid/retro-party-manager.xml) a `/boot/config/plugins/dockerMan/templates-user/my-retro-party-manager.xml`.
-3. En Unraid, ve a **Docker > Add Container**, elige la plantilla `retro-party-manager` y rellena la contraseña de admin y la dirección pública.
-4. **Apunta tu dominio** al puerto del contenedor con tu proxy inverso y activa HTTPS. El proxy debe conservar la cabecera `Host` y enviar `X-Forwarded-For` y `X-Forwarded-Proto`, y admitir subidas de 20 MB.
-5. Abre `https://tu-dominio/admin`.
+1. **Copy the template** [`unraid/retro-party-manager.xml`](unraid/retro-party-manager.xml) to `/boot/config/plugins/dockerMan/templates-user/my-retro-party-manager.xml`.
+2. In Unraid, go to **Docker > Add Container**, choose the `retro-party-manager` template and fill in the admin password and the public address.
+3. **Point your domain** to the container port with your reverse proxy and turn on HTTPS. The proxy must keep the `Host` header, send `X-Forwarded-For` and `X-Forwarded-Proto`, and allow 20 MB uploads.
+4. Open `https://your-domain/admin`.
 
-Con Docker Compose: copia `.env.example` a `.env`, rellénalo y ejecuta `docker compose up -d`.
+With Docker Compose: copy `.env.example` to `.env`, fill it in and run `docker compose up -d`.
 
 ### Variables
 
-| Variable | Obligatoria | Para qué sirve |
+| Variable | Required | Purpose |
 | --- | --- | --- |
-| `ADMIN_USER` | Sí | Usuario del admin. |
-| `ADMIN_PASSWORD` | Sí | Contraseña del admin, de 10 caracteres o más. Al cambiarla y reiniciar se cierran las sesiones del admin. |
-| `BASE_URL` | Recomendada | Dirección pública que llevan los enlaces. Sin ella se usa la dirección con la que abres el admin. |
-| `TRUST_PROXY` | No (1) | Número de proxies inversos delante. Pon 0 si no hay ninguno. |
-| `TZ` | No | Zona horaria de las fechas. Unraid la pone sola. |
-| `PUID`, `PGID` | No (99, 100) | Dueño de los datos. |
+| `ADMIN_USER` | Yes | Admin user name. |
+| `ADMIN_PASSWORD` | Yes | Admin password, 10 characters or more. Restarting with a new one closes the admin sessions. |
+| `BASE_URL` | Recommended | Public address used in the links. Without it, the links use the address you open the admin with. |
+| `TRUST_PROXY` | No (1) | Number of reverse proxies in front. Set it to 0 if there are none. |
+| `TZ` | No | Time zone for dates. Unraid sets it by itself. |
+| `PUID`, `PGID` | No (99, 100) | Owner of the data. |
 
-### Copia de seguridad
+### Backup
 
-Todo está en la carpeta de datos: `party.db*` y `photos/`. Para el contenedor antes de copiarla.
+Everything is in the data folder: `party.db*` and `photos/`. Stop the container before copying it.
 
-## Cómo se calculan los rankings
+## How rankings work
 
-- **Por puntos:** cuenta la puntuación más alta de cada jugador.
-- **Por posición:** cuenta el mejor puesto de cada jugador entre todas sus partidas.
-- **General:** cada juego aporta `100 × (participantes − puesto + 1) / participantes`. No jugar aporta 0 y los empatados reciben lo mismo. La fórmula está en `overallPoints`, en [`src/ranking.js`](src/ranking.js).
-- **Conflicto:** dos jugadores con el mismo puesto en la misma partida. Lo ven ellos y el admin hasta que se corrige.
+- **By points:** the highest score of each player counts.
+- **By position:** the best position of each player across all their matches counts. In games with 2 players per match (one against one), the number of wins breaks ties.
+- **Overall:** each game adds `100 × (players − rank + 1) / players`. Not playing adds 0 and tied players get the same. The formula is `overallPoints`, in [`src/ranking.js`](src/ranking.js).
+- **Conflict:** two players with the same position in the same match. They and the admin see it until it is corrected.
 
-## Desarrollo
+## Development
 
-Necesita Node 22 o posterior.
+Requires Node 22 or later.
 
 ```sh
-npm install
-cp .env.example .env   # rellena ADMIN_PASSWORD y pon TRUST_PROXY=0
+npm install --ignore-scripts
+cp .env.example .env   # fill in ADMIN_PASSWORD and set TRUST_PROXY=0
 npm run dev
 npm test
 ```

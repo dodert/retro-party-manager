@@ -1,9 +1,9 @@
 <%- include('top', { section: 'games' }) %>
 <h1><%= game.name %></h1>
-<p class="subtitle"><%= [game.platform, game.type === 'points' ? 'Gana la puntuación más alta' : 'Cuenta tu mejor puesto'].filter(Boolean).join('. ') %>.</p>
+<p class="subtitle"><%= [game.platform, game.type === 'points' ? 'Gana la puntuación más alta' : game.max_players === 2 ? 'Gana quien más partidas gane' : 'Cuenta tu mejor puesto'].filter(Boolean).join('. ') %>.</p>
 <% conflicts.forEach((conflict) => { %><%- include('../partials/conflict', { conflict, isAdminArea: false }) %><% }) %>
 <% if (party.is_open) { %>
-  <form class="panel" method="post" action="/juegos/<%= game.id %>/resultados" enctype="multipart/form-data">
+  <form class="panel" method="post" action="/games/<%= game.id %>/results" enctype="multipart/form-data">
     <h2>Apuntar resultado</h2>
     <%- include('../partials/value-fields', { game, limit, matches, playerId: me.id, result: null }) %>
     <label>
@@ -27,7 +27,7 @@
         <li>
           <strong><%= resultValue(game.type, r.value) %></strong>
           <span><%= r.match_number ? `Partida ${r.match_number}, ` : '' %><%= dateTime(r.created_at) %><%= r.corrected_at ? ' (corregido)' : '' %></span>
-          <% if (r.photo) { %><a href="/fotos/<%= r.id %>">Ver foto</a><% } %>
+          <% if (r.photo) { %><a href="/photos/<%= r.id %>">Ver foto</a><% } %>
         </li>
       <% }) %>
     </ul>

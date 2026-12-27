@@ -1,6 +1,6 @@
 /**
- * Puntos que un puesto aporta al ranking general.
- * Es el único sitio que hay que tocar para cambiar el cálculo.
+ * Points that a rank in one game adds to the overall ranking.
+ * This is the only place to edit to change the formula.
  */
 export function overallPoints(rank, playerCount) {
   return (100 * (playerCount - rank + 1)) / playerCount;
@@ -20,6 +20,9 @@ function assignRanks(sorted, isTie) {
 
 const byName = (a, b) => a.player.name.localeCompare(b.player.name, 'es');
 
+/** One against one: everyone who wins once has the same best position, so wins break the tie. */
+export const isOneOnOne = (game) => game.type === 'position' && game.max_players === 2;
+
 /** Ranking of one game. Only each player's best attempt counts; who has not played is left out. */
 export function rankGame(game, players, results) {
   const direction = game.type === 'points' ? -1 : 1;
@@ -30,10 +33,11 @@ export function rankGame(game, players, results) {
       .map((r) => r.value);
     if (!values.length) continue;
     const best = game.type === 'points' ? Math.max(...values) : Math.min(...values);
-    rows.push({ player, best, attempts: values.length });
+    const wins = isOneOnOne(game) ? values.filter((value) => value === 1).length : null;
+    rows.push({ player, best, wins, attempts: values.length });
   }
-  rows.sort((a, b) => direction * (a.best - b.best) || byName(a, b));
-  return assignRanks(rows, (a, b) => a.best === b.best).map((row) => ({
+  rows.sort((a, b) => direction * (a.best - b.best) || b.wins - a.wins || byName(a, b));
+  return assignRanks(rows, (a, b) => a.best === b.best && a.wins === b.wins).map((row) => ({
     ...row,
     points: overallPoints(row.rank, players.length),
   }));

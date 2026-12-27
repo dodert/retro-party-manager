@@ -12,7 +12,7 @@ export function playerRoutes({ store, sessions, photos }) {
     res.render('player/enter', { title: 'Entrar' });
   });
 
-  router.post('/entrar', (req, res) => {
+  router.post('/enter', (req, res) => {
     limiter.check(req.ip);
     const player = store.findPlayerByCode(req.body?.code);
     if (!player) {
@@ -32,7 +32,7 @@ export function playerRoutes({ store, sessions, photos }) {
     res.redirect('/party');
   });
 
-  router.get('/fotos/:id', (req, res) => {
+  router.get('/photos/:id', (req, res) => {
     const result = store.getResult(req.params.id);
     const allowed = sessions.isAdmin(req) || sessions.playerId(req) === result.player_id;
     if (!allowed || !result.photo) throw notFound();
@@ -47,7 +47,7 @@ export function playerRoutes({ store, sessions, photos }) {
     next();
   };
 
-  router.post('/salir', (req, res) => {
+  router.post('/logout', (req, res) => {
     sessions.endPlayer(req, res);
     res.redirect(303, '/');
   });
@@ -74,7 +74,7 @@ export function playerRoutes({ store, sessions, photos }) {
     next();
   };
 
-  router.get('/juegos/:id', requirePlayer, loadGame, (req, res) => {
+  router.get('/games/:id', requirePlayer, loadGame, (req, res) => {
     const { me, party, game } = res.locals;
     const { results, gameRankings, conflicts } = store.partySummary(party.id);
     res.render('player/game', {
@@ -87,7 +87,7 @@ export function playerRoutes({ store, sessions, photos }) {
     });
   });
 
-  router.post('/juegos/:id/resultados', requirePlayer, loadGame, photos.upload, async (req, res) => {
+  router.post('/games/:id/results', requirePlayer, loadGame, photos.upload, async (req, res) => {
     const { me, party, game } = res.locals;
     if (!party.is_open) throw new UserError('La party está cerrada y ya no admite resultados.');
     const photo = await photos.save(req.file);
@@ -98,7 +98,7 @@ export function playerRoutes({ store, sessions, photos }) {
       throw err;
     }
     setFlash(req, res, 'ok', '¡Resultado apuntado!');
-    res.redirect(303, `/juegos/${game.id}`);
+    res.redirect(303, `/games/${game.id}`);
   });
 
   return router;

@@ -14,21 +14,21 @@
       </p>
       <details>
         <summary>Más opciones</summary>
-        <form method="post" action="/admin/participantes/<%= p.id %>">
+        <form method="post" action="/admin/players/<%= p.id %>">
           <label>Nombre<input name="name" value="<%= p.name %>" required maxlength="60"></label>
           <button class="small">Cambiar nombre</button>
         </form>
-        <form method="post" action="/admin/participantes/<%= p.id %>/regenerar" data-confirm="El enlace y el código actuales de <%= p.name %> dejarán de funcionar. ¿Generar otros?">
+        <form method="post" action="/admin/players/<%= p.id %>/regenerate" data-confirm="El enlace y el código actuales de <%= p.name %> dejarán de funcionar. ¿Generar otros?">
           <button class="small">Generar enlace y código nuevos</button>
         </form>
-        <form method="post" action="/admin/participantes/<%= p.id %>/borrar" data-confirm="¿Borrar a <%= p.name %> con todos sus resultados y fotos? No se puede deshacer.">
+        <form method="post" action="/admin/players/<%= p.id %>/delete" data-confirm="¿Borrar a <%= p.name %> con todos sus resultados y fotos? No se puede deshacer.">
           <button class="small danger">Borrar participante</button>
         </form>
       </details>
     </li>
   <% }) %>
 </ul>
-<form class="panel" method="post" action="/admin/parties/<%= party.id %>/participantes">
+<form class="panel" method="post" action="/admin/parties/<%= party.id %>/players">
   <h2>Añadir participantes</h2>
   <label>Un nombre por línea<textarea name="names" rows="5" required></textarea></label>
   <button class="primary">Añadir</button>
