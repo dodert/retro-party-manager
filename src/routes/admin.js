@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { createFailureLimiter, safeEqual } from '../auth.js';
 import { UserError, notFound } from '../errors.js';
 import { setFlash } from '../flash.js';
+import { SAMPLE_GAMES } from '../sample-games.js';
+import { MAX_TEST_PLAYERS } from '../store.js';
 
 export function adminRoutes({ config, store, sessions, photos }) {
   const router = Router();
@@ -61,7 +63,10 @@ export function adminRoutes({ config, store, sessions, photos }) {
   router.get('/parties/:partyId', partyPage('results', 'Results'));
   router.get('/parties/:partyId/games', partyPage('games', 'Games'));
   router.get('/parties/:partyId/ranking', partyPage('ranking', 'Ranking'));
-  router.get('/parties/:partyId/settings', partyPage('settings', 'Settings'));
+  router.get('/parties/:partyId/settings', partyPage('settings', 'Settings', () => ({
+    maxTestGames: SAMPLE_GAMES.length,
+    maxTestPlayers: MAX_TEST_PLAYERS,
+  })));
   router.get('/parties/:partyId/players', partyPage('players', 'Players', (req) => ({
     baseUrl: config.baseUrl ?? `${req.protocol}://${req.get('host')}`,
   })));
@@ -75,6 +80,17 @@ export function adminRoutes({ config, store, sessions, photos }) {
   router.post('/parties/:partyId/delete', async (req, res) => {
     await photos.remove(store.deleteParty(res.locals.party.id));
     done(req, res, '/admin', 'Party deleted.');
+  });
+
+  router.post('/parties/:partyId/test-data', (req, res) => {
+    const { party, t } = res.locals;
+    const added = store.addTestData(party.id, {
+      games: req.body?.games,
+      players: req.body?.players,
+      playerName: (number) => t('Test player {number}', { number }),
+    });
+    done(req, res, `/admin/parties/${party.id}/settings`,
+      'Test data added. Games: {games}. Players: {players}.', added);
   });
 
   // Players

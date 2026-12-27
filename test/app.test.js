@@ -115,6 +115,34 @@ test('every admin page loads', async () => {
   assert.equal((await admin.get('/admin/parties/9999')).status, 404);
 });
 
+test('the admin can fill a party with real games and test players', async () => {
+  const admin = await adminBrowser();
+  const page = `/admin/parties/${partyId}/settings`;
+  const generate = (games, players) =>
+    admin.post(`/admin/parties/${partyId}/test-data`, { games, players }, { from: page });
+
+  await generate(4, 2);
+  assert.match((await admin.get(page)).text, /Juegos: 4\. Participantes: 2\./);
+  // Tetris was already there, so the next one in the list takes its place.
+  assert.deepEqual(store.listGames(partyId).map((g) => [g.name, g.type, g.max_players]), [
+    ['Donkey Kong', 'points', null],
+    ['Pac-Man', 'points', null],
+    ['Smash Bros', 'position', 2],
+    ['Street Fighter II', 'position', 2],
+    ['Super Smash Bros.', 'position', 4],
+    ['Tetris', 'points', null],
+  ]);
+
+  await generate(20, 1);
+  assert.equal(store.listGames(partyId).length, 21);
+  assert.deepEqual(store.listPlayers(partyId).map((p) => p.name),
+    ['Ana', 'Beto', 'Cris', 'Jugador de prueba 1', 'Jugador de prueba 2', 'Jugador de prueba 3']);
+
+  await generate(0, 51);
+  assert.match((await admin.get(page)).text, /número entre 0 y 50/);
+  assert.equal(store.listPlayers(partyId).length, 6);
+});
+
 test('a code works with or without the hyphen and in lower case', async () => {
   const code = ana.code.toLowerCase();
   const res = await browser().post('/enter', { code: `${code.slice(0, 4)}-${code.slice(4)}` });

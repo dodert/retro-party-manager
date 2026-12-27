@@ -161,6 +161,14 @@
   "Delete game": "Borrar juego",
   "Add game": "Añadir juego",
   "Open: players can record results": "Abierta: los participantes pueden apuntar resultados",
+  "Enter a number between 0 and {max}.": "Escribe un número entre 0 y {max}.",
+  "Test player {number}": "Jugador de prueba {number}",
+  "Test data added. Games: {games}. Players: {players}.": "Datos de prueba añadidos. Juegos: {games}. Participantes: {players}.",
+  "Test data": "Datos de prueba",
+  "Adds real retro games and made-up players to this party, to try the app. Games already in the party are not repeated.": "Añade a esta party juegos retro reales y participantes inventados para probar la app. Los juegos que ya están en la party no se repiten.",
+  "Number of games (up to {max})": "Número de juegos (hasta {max})",
+  "Number of players (up to {max})": "Número de participantes (hasta {max})",
+  "Generate test data": "Generar datos de prueba",
   "Delete the party with all its players, games, results and photos? This cannot be undone.": "¿Borrar la party con todos sus participantes, juegos, resultados y fotos? No se puede deshacer.",
   "Delete party": "Borrar party"
 }
