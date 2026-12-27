@@ -1,12 +1,14 @@
 import crypto from 'node:crypto';
 import { UserError, notFound } from './errors.js';
 import { findConflicts, rankGame, rankOverall } from './ranking.js';
+import { SAMPLE_GAMES } from './sample-games.js';
 
 // No 0/O/Q, 1/I/L or U: easy to read aloud and to type on a phone.
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPRSTVWXYZ';
 const CODE_LENGTH = 8;
 const MAX_NAME_LENGTH = 60;
 const MAX_POINTS = 1e15;
+export const MAX_TEST_PLAYERS = 50;
 
 const now = () => new Date().toISOString();
 const newToken = () => crypto.randomBytes(18).toString('base64url');
@@ -202,6 +204,36 @@ export function createStore(db) {
     return photos;
   });
 
+  // Test data
+
+  function cleanCount(input, max) {
+    const count = Number(input);
+    if (!Number.isInteger(count) || count < 0 || count > max) {
+      throw new UserError('Enter a number between 0 and {max}.', { params: { max } });
+    }
+    return count;
+  }
+
+  /** Adds sample games and numbered players, skipping the names the party already has. */
+  const addTestData = tx((partyId, { games, players, playerName }) => {
+    const gameCount = cleanCount(games, SAMPLE_GAMES.length);
+    const playerCount = cleanCount(players, MAX_TEST_PLAYERS);
+    const lowerNames = (rows) => new Set(rows.map((row) => row.name.toLowerCase()));
+
+    const takenGames = lowerNames(listGames(partyId));
+    const newGames = SAMPLE_GAMES.filter((g) => !takenGames.has(g.name.toLowerCase())).slice(0, gameCount);
+    newGames.forEach((game) => createGame(partyId, game));
+
+    const takenPlayers = lowerNames(listPlayers(partyId));
+    for (let number = 1, added = 0; added < playerCount; number++) {
+      const name = playerName(number);
+      if (takenPlayers.has(name.toLowerCase())) continue;
+      insertPlayer(partyId, name);
+      added++;
+    }
+    return { games: newGames.length, players: playerCount };
+  });
+
   // Results
 
   const listResults = (partyId) =>
@@ -309,6 +341,7 @@ export function createStore(db) {
     listPlayers, getPlayer, findPlayerByToken, findPlayerByCode, addPlayers, renamePlayer,
     regenerateAccess, deletePlayer,
     listGames, getGame, createGame, updateGame, deleteGame,
+    addTestData,
     getResult, listMatches, positionLimit, addResult, correctResult, listChanges, getChange, deleteResult,
     partySummary,
   };

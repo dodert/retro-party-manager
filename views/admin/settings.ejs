@@ -6,6 +6,13 @@
   <label class="check"><input type="checkbox" name="isOpen" value="1" <%= party.is_open ? 'checked' : '' %>> <%= t('Open: players can record results') %></label>
   <button class="primary"><%= t('Save') %></button>
 </form>
+<form class="panel" method="post" action="/admin/parties/<%= party.id %>/test-data">
+  <h2><%= t('Test data') %></h2>
+  <p><%= t('Adds real retro games and made-up players to this party, to try the app. Games already in the party are not repeated.') %></p>
+  <label><%= t('Number of games (up to {max})', { max: maxTestGames }) %><input type="number" name="games" value="10" min="0" max="<%= maxTestGames %>" required></label>
+  <label><%= t('Number of players (up to {max})', { max: maxTestPlayers }) %><input type="number" name="players" value="8" min="0" max="<%= maxTestPlayers %>" required></label>
+  <button><%= t('Generate test data') %></button>
+</form>
 <form method="post" action="/admin/parties/<%= party.id %>/delete" data-confirm="<%= t('Delete the party with all its players, games, results and photos? This cannot be undone.') %>">
   <button class="danger"><%= t('Delete party') %></button>
 </form>
