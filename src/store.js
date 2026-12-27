@@ -15,11 +15,11 @@ const newCode = () =>
 
 export const normalizeCode = (input) => String(input ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-function cleanName(input, label) {
+function cleanName(input) {
   const name = String(input ?? '').trim().replace(/\s+/g, ' ');
-  if (!name) throw new UserError(`Escribe ${label}.`);
+  if (!name) throw new UserError('Enter a name.');
   if (name.length > MAX_NAME_LENGTH) {
-    throw new UserError(`Usa como máximo ${MAX_NAME_LENGTH} caracteres para ${label}.`);
+    throw new UserError('Use at most {max} characters for the name.', { params: { max: MAX_NAME_LENGTH } });
   }
   return name;
 }
@@ -28,7 +28,7 @@ function cleanDate(input) {
   const date = String(input ?? '').trim();
   if (!date) return null;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) {
-    throw new UserError('La fecha no es válida.');
+    throw new UserError('The date is not valid.');
   }
   return date;
 }
@@ -37,18 +37,18 @@ function cleanDate(input) {
 export function parsePoints(input) {
   const text = String(input ?? '').trim();
   if (!/^(\d+|\d{1,3}([., ]\d{3})+)$/.test(text)) {
-    throw new UserError('Escribe la puntuación solo con números, por ejemplo 15000.');
+    throw new UserError('Enter the score using only numbers, for example 15000.');
   }
   const value = Number(text.replace(/\D/g, ''));
-  if (value > MAX_POINTS) throw new UserError('La puntuación es demasiado grande.');
+  if (value > MAX_POINTS) throw new UserError('The score is too large.');
   return value;
 }
 
-function onUniqueError(message, fn) {
+function onDuplicateName(message, name, fn) {
   try {
     return fn();
   } catch (err) {
-    if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') throw new UserError(message);
+    if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') throw new UserError(message, { params: { name } });
     throw err;
   }
 }
@@ -83,7 +83,7 @@ export function createStore(db) {
   const createParty = tx(({ name, date, copyFrom, copyPlayers, copyGames }) => {
     const { lastInsertRowid: partyId } = run(
       'INSERT INTO parties (name, event_date, created_at) VALUES (?, ?, ?)',
-      cleanName(name, 'el nombre de la party'), cleanDate(date), now(),
+      cleanName(name), cleanDate(date), now(),
     );
     if (copyFrom) {
       const source = getParty(copyFrom);
@@ -99,7 +99,7 @@ export function createStore(db) {
 
   const updateParty = (id, { name, date, isOpen }) =>
     run('UPDATE parties SET name = ?, event_date = ?, is_open = ? WHERE id = ?',
-      cleanName(name, 'el nombre de la party'), cleanDate(date), isOpen ? 1 : 0, id);
+      cleanName(name), cleanDate(date), isOpen ? 1 : 0, id);
 
   // Deletions return the photo files that are no longer referenced.
   const deleteParty = tx((id) => {
@@ -126,18 +126,18 @@ export function createStore(db) {
 
   const addPlayers = tx((partyId, text) => {
     const names = String(text ?? '').split(/\r?\n/).filter((line) => line.trim())
-      .map((line) => cleanName(line, 'el nombre'));
-    if (!names.length) throw new UserError('Escribe al menos un nombre.');
+      .map((line) => cleanName(line));
+    if (!names.length) throw new UserError('Enter at least one name.');
     for (const name of names) {
-      onUniqueError(`Ya hay un participante llamado ${name}. No se ha añadido ninguno.`, () =>
+      onDuplicateName('There is already a player called {name}. Nobody has been added.', name, () =>
         insertPlayer(partyId, name));
     }
     return names.length;
   });
 
   const renamePlayer = (id, input) => {
-    const name = cleanName(input, 'el nombre');
-    onUniqueError(`Ya hay un participante llamado ${name}.`, () =>
+    const name = cleanName(input);
+    onDuplicateName('There is already a player called {name}.', name, () =>
       run('UPDATE players SET name = ? WHERE id = ?', name, id));
   };
 
@@ -160,16 +160,16 @@ export function createStore(db) {
   const getGame = (id) => must(get('SELECT * FROM games WHERE id = ?', id));
 
   function cleanGame({ name, platform, type, maxPlayers }) {
-    if (!['points', 'position'].includes(type)) throw new UserError('Elige el tipo de juego.');
+    if (!['points', 'position'].includes(type)) throw new UserError('Choose the type of game.');
     let max = null;
     if (type === 'position' && String(maxPlayers ?? '').trim()) {
       max = Number(maxPlayers);
       if (!Number.isInteger(max) || max < 2 || max > 99) {
-        throw new UserError('Los jugadores por partida deben ser un número entre 2 y 99.');
+        throw new UserError('Players per match must be a number between 2 and 99.');
       }
     }
     return {
-      name: cleanName(name, 'el nombre del juego'),
+      name: cleanName(name),
       platform: String(platform ?? '').trim().slice(0, MAX_NAME_LENGTH),
       type,
       max,
@@ -178,7 +178,7 @@ export function createStore(db) {
 
   const createGame = (partyId, input) => {
     const g = cleanGame(input);
-    onUniqueError(`Ya hay un juego llamado ${g.name}.`, () =>
+    onDuplicateName('There is already a game called {name}.', g.name, () =>
       run('INSERT INTO games (party_id, name, platform, type, max_players, created_at) VALUES (?, ?, ?, ?, ?, ?)',
         partyId, g.name, g.platform, g.type, g.max, now()));
   };
@@ -186,9 +186,9 @@ export function createStore(db) {
   const updateGame = tx((id, input) => {
     const g = cleanGame(input);
     if (g.type !== getGame(id).type && get('SELECT 1 FROM results WHERE game_id = ?', id)) {
-      throw new UserError('No se puede cambiar el tipo de un juego que ya tiene resultados.');
+      throw new UserError('The type of a game that already has results cannot be changed.');
     }
-    onUniqueError(`Ya hay un juego llamado ${g.name}.`, () =>
+    onDuplicateName('There is already a game called {name}.', g.name, () =>
       run('UPDATE games SET name = ?, platform = ?, type = ?, max_players = ? WHERE id = ?',
         g.name, g.platform, g.type, g.max, id));
   });
@@ -222,7 +222,7 @@ export function createStore(db) {
     const value = Number(input);
     const limit = positionLimit(game);
     if (!Number.isInteger(value) || value < 1 || value > limit) {
-      throw new UserError(`Elige un puesto entre 1 y ${limit}.`);
+      throw new UserError('Choose a position between 1 and {limit}.', { params: { limit } });
     }
     return value;
   }
@@ -234,11 +234,11 @@ export function createStore(db) {
       return Number(run('INSERT INTO matches (game_id, number) VALUES (?, ?)', game.id, next).lastInsertRowid);
     }
     const match = listMatches(game).find((m) => m.id === Number(choice));
-    if (!match) throw new UserError('Elige la partida.');
+    if (!match) throw new UserError('Choose the match.');
     if (match.entries.some((r) => r.player_id === playerId)) {
-      throw new UserError(`Ya hay un puesto apuntado para este jugador en la partida ${match.number}.`);
+      throw new UserError('This player already has a position in match {number}.', { params: { number: match.number } });
     }
-    if (match.isFull) throw new UserError(`La partida ${match.number} ya está completa.`);
+    if (match.isFull) throw new UserError('Match {number} is already full.', { params: { number: match.number } });
     return match.id;
   }
 

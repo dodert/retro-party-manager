@@ -1,0 +1,5 @@
+<form class="language" method="post" action="/language">
+  <% Object.entries(languages).filter(([code]) => code !== lang).forEach(([code, name]) => { %>
+    <button class="link" name="lang" value="<%= code %>" lang="<%= code %>"><%= name %></button>
+  <% }) %>
+</form>

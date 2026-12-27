@@ -1,36 +1,36 @@
 <%- include('top') %>
-<h1>Participantes</h1>
-<% if (!players.length) { %><p class="empty">Todavía no hay participantes.</p><% } %>
+<h1><%= t('Players') %></h1>
+<% if (!players.length) { %><p class="empty"><%= t('There are no players yet.') %></p><% } %>
 <ul class="cards">
   <% players.forEach((p) => {
     const link = `${baseUrl}/u/${p.token}`;
-    const message = `¡Hola, ${p.name}! Este es tu acceso a ${party.name}: ${link}\nSi te pide un código, usa ${code(p.code)}`; %>
+    const message = t('Hi {name}! This is your access to {party}: {link}\nIf it asks for a code, use {code}', { name: p.name, party: party.name, link, code: code(p.code) }); %>
     <li class="panel">
       <div class="section-head"><h2><%= p.name %></h2><span class="code"><%= code(p.code) %></span></div>
-      <label>Enlace personal<input readonly value="<%= link %>" data-select></label>
+      <label><%= t('Personal link') %><input readonly value="<%= link %>" data-select></label>
       <p class="actions">
-        <button type="button" class="small" data-copy="<%= message %>">Copiar mensaje</button>
-        <a class="button small" href="https://wa.me/?text=<%= encodeURIComponent(message) %>" target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a>
+        <button type="button" class="small" data-copy="<%= message %>" data-copied="<%= t('Copied') %>" data-copy-failed="<%= t('Could not copy') %>"><%= t('Copy message') %></button>
+        <a class="button small" href="https://wa.me/?text=<%= encodeURIComponent(message) %>" target="_blank" rel="noopener noreferrer"><%= t('Send by WhatsApp') %></a>
       </p>
       <details>
-        <summary>Más opciones</summary>
+        <summary><%= t('More options') %></summary>
         <form method="post" action="/admin/players/<%= p.id %>">
-          <label>Nombre<input name="name" value="<%= p.name %>" required maxlength="60"></label>
-          <button class="small">Cambiar nombre</button>
+          <label><%= t('Name') %><input name="name" value="<%= p.name %>" required maxlength="60"></label>
+          <button class="small"><%= t('Change name') %></button>
         </form>
-        <form method="post" action="/admin/players/<%= p.id %>/regenerate" data-confirm="El enlace y el código actuales de <%= p.name %> dejarán de funcionar. ¿Generar otros?">
-          <button class="small">Generar enlace y código nuevos</button>
+        <form method="post" action="/admin/players/<%= p.id %>/regenerate" data-confirm="<%= t('The current link and code of {name} will stop working. Create new ones?', { name: p.name }) %>">
+          <button class="small"><%= t('Create new link and code') %></button>
         </form>
-        <form method="post" action="/admin/players/<%= p.id %>/delete" data-confirm="¿Borrar a <%= p.name %> con todos sus resultados y fotos? No se puede deshacer.">
-          <button class="small danger">Borrar participante</button>
+        <form method="post" action="/admin/players/<%= p.id %>/delete" data-confirm="<%= t('Delete {name} with all their results and photos? This cannot be undone.', { name: p.name }) %>">
+          <button class="small danger"><%= t('Delete player') %></button>
         </form>
       </details>
     </li>
   <% }) %>
 </ul>
 <form class="panel" method="post" action="/admin/parties/<%= party.id %>/players">
-  <h2>Añadir participantes</h2>
-  <label>Un nombre por línea<textarea name="names" rows="5" required></textarea></label>
-  <button class="primary">Añadir</button>
+  <h2><%= t('Add players') %></h2>
+  <label><%= t('One name per line') %><textarea name="names" rows="5" required></textarea></label>
+  <button class="primary"><%= t('Add') %></button>
 </form>
 <%- include('bottom') %>

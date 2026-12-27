@@ -7,7 +7,8 @@ document.addEventListener('submit', (event) => {
     return;
   }
   // Avoids registering the same result twice with a double tap.
-  form.querySelectorAll('button').forEach((button) => { button.disabled = true; });
+  // Deferred because a disabled button would not send its own value.
+  setTimeout(() => form.querySelectorAll('button').forEach((button) => { button.disabled = true; }));
 });
 
 // The browser may restore a page with its buttons still disabled when going back.
@@ -21,10 +22,10 @@ document.addEventListener('click', async (event) => {
   const label = button.textContent;
   try {
     await navigator.clipboard.writeText(button.dataset.copy);
-    button.textContent = 'Copiado';
+    button.textContent = button.dataset.copied;
   } catch {
     // Browsers only allow the clipboard over HTTPS.
-    button.textContent = 'No se pudo copiar';
+    button.textContent = button.dataset.copyFailed;
   }
   setTimeout(() => { button.textContent = label; }, 2000);
 });
@@ -36,7 +37,7 @@ document.querySelectorAll('[data-select]').forEach((input) => {
 document.querySelectorAll('[data-preview]').forEach((input) => {
   const image = document.createElement('img');
   image.className = 'photo';
-  image.alt = 'Vista previa de la foto';
+  image.alt = input.dataset.preview;
   input.addEventListener('change', () => {
     URL.revokeObjectURL(image.src);
     const [file] = input.files;

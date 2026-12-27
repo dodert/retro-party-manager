@@ -1,12 +1,12 @@
 <%- include('top') %>
-<h1>Ajustes</h1>
+<h1><%= t('Settings') %></h1>
 <form class="panel" method="post" action="/admin/parties/<%= party.id %>/settings">
-  <label>Nombre<input name="name" value="<%= party.name %>" required maxlength="60"></label>
-  <label>Fecha (opcional)<input type="date" name="date" value="<%= party.event_date ?? '' %>"></label>
-  <label class="check"><input type="checkbox" name="isOpen" value="1" <%= party.is_open ? 'checked' : '' %>> Abierta: los participantes pueden apuntar resultados</label>
-  <button class="primary">Guardar</button>
+  <label><%= t('Name') %><input name="name" value="<%= party.name %>" required maxlength="60"></label>
+  <label><%= t('Date (optional)') %><input type="date" name="date" value="<%= party.event_date ?? '' %>"></label>
+  <label class="check"><input type="checkbox" name="isOpen" value="1" <%= party.is_open ? 'checked' : '' %>> <%= t('Open: players can record results') %></label>
+  <button class="primary"><%= t('Save') %></button>
 </form>
-<form method="post" action="/admin/parties/<%= party.id %>/delete" data-confirm="¿Borrar la party con todos sus participantes, juegos, resultados y fotos? No se puede deshacer.">
-  <button class="danger">Borrar party</button>
+<form method="post" action="/admin/parties/<%= party.id %>/delete" data-confirm="<%= t('Delete the party with all its players, games, results and photos? This cannot be undone.') %>">
+  <button class="danger"><%= t('Delete party') %></button>
 </form>
 <%- include('bottom') %>

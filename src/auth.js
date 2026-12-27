@@ -77,7 +77,7 @@ export function createFailureLimiter({ max, windowMs }) {
   return {
     check(ip) {
       if ((current(ip)?.count ?? 0) >= max) {
-        throw new UserError('Demasiados intentos fallidos. Espera unos minutos y vuelve a probar.', 429);
+        throw new UserError('Too many failed attempts. Wait a few minutes and try again.', { status: 429 });
       }
     },
     fail(ip) {
@@ -98,5 +98,5 @@ export function rejectCrossSite(req, res, next) {
   let allowed = true;
   if (site) allowed = site === 'same-origin' || site === 'none';
   else if (origin) allowed = URL.canParse(origin) && new URL(origin).host === req.get('host');
-  next(allowed ? undefined : new UserError('Petición rechazada: viene de otra web.', 403));
+  next(allowed ? undefined : new UserError('Request rejected: it comes from another website.', { status: 403 }));
 }

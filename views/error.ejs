@@ -3,7 +3,8 @@
   <main class="narrow">
     <h1>Game over</h1>
     <p><%= message %></p>
-    <p><a class="button" href="<%= isAdminArea ? '/admin' : '/' %>">Volver al inicio</a></p>
+    <p><a class="button" href="<%= isAdminArea ? '/admin' : '/' %>"><%= t('Back to start') %></a></p>
+    <%- include('partials/language') %>
   </main>
 </body>
 </html>

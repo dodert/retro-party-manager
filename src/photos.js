@@ -21,8 +21,8 @@ export function createPhotos(dataDir) {
   /** Express middleware: parses the form and leaves the picture, if any, in req.file. */
   const upload = (req, res, next) =>
     parser(req, res, (err) => {
-      if (err?.code === 'LIMIT_FILE_SIZE') return next(new UserError(`La foto no puede pasar de ${MAX_UPLOAD_MB} MB.`));
-      if (err instanceof multer.MulterError) return next(new UserError('No se ha podido leer el formulario.'));
+      if (err?.code === 'LIMIT_FILE_SIZE') return next(new UserError('The photo cannot be larger than {max} MB.', { params: { max: MAX_UPLOAD_MB } }));
+      if (err instanceof multer.MulterError) return next(new UserError('The form could not be read.'));
       next(err);
     });
 
@@ -40,7 +40,7 @@ export function createPhotos(dataDir) {
         .jpeg({ quality: 80 })
         .toBuffer();
     } catch {
-      throw new UserError('No se ha podido leer la foto. Prueba con una imagen JPG o PNG.');
+      throw new UserError('The photo could not be read. Try a JPG or PNG image.');
     }
     await fs.promises.writeFile(path.join(dir, name), image);
     return name;

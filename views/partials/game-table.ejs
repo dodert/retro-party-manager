@@ -1,23 +1,23 @@
 <%# game, rows, meId %>
 <% if (!rows.length) { %>
-  <p class="empty">Nadie ha apuntado resultados todavía.</p>
+  <p class="empty"><%= t('Nobody has recorded results yet.') %></p>
 <% } else { %>
   <table class="scores">
     <thead>
       <tr>
-        <th scope="col">Pos.</th><th scope="col">Jugador</th>
-        <th scope="col" class="num"><%= game.type === 'points' ? 'Récord' : rows[0].wins === null ? 'Mejor puesto' : 'Victorias' %></th>
+        <th scope="col"><%= t('Rank') %></th><th scope="col"><%= t('Player') %></th>
+        <th scope="col" class="num"><%= game.type === 'points' ? t('High score') : rows[0].wins === null ? t('Best position') : t('Wins') %></th>
       </tr>
     </thead>
     <tbody>
       <% rows.forEach((row) => { %>
         <tr class="rank-<%= Math.min(row.rank, 6) %><%= row.player.id === meId ? ' is-me' : '' %>">
-          <td class="pos"><%= row.rank %>.º</td>
+          <td class="pos"><%= ordinal(row.rank) %></td>
           <td class="who">
             <%= row.player.name %>
-            <small><%= row.attempts %> <%= row.attempts === 1 ? 'intento' : 'intentos' %>, +<%= number(row.points) %> al general</small>
+            <small><%= row.attempts === 1 ? t('1 attempt') : t('{count} attempts', { count: row.attempts }) %>, <%= t('+{points} overall', { points: number(row.points) }) %></small>
           </td>
-          <td class="num"><%= game.type === 'points' ? number(row.best) : row.wins ?? `${row.best}.º` %></td>
+          <td class="num"><%= game.type === 'points' ? number(row.best) : row.wins ?? ordinal(row.best) %></td>
         </tr>
       <% }) %>
     </tbody>
