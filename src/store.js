@@ -252,9 +252,11 @@ export function createStore(db) {
     });
   }
 
-  function parseValue(game, input) {
+  /** `current` stays valid even if the game has fewer positions now than when it was recorded. */
+  function parseValue(game, input, current = null) {
     if (game.type === 'points') return parsePoints(input);
     const value = Number(input);
+    if (value === current) return value;
     const limit = positionLimit(game);
     if (!Number.isInteger(value) || value < 1 || value > limit) {
       throw new UserError('Choose a position between 1 and {limit}.', { params: { limit } });
@@ -291,7 +293,7 @@ export function createStore(db) {
   const correctResult = tx((id, { value, match, photo = null }, changedBy) => {
     const result = getResult(id);
     const game = getGame(result.game_id);
-    const parsed = parseValue(game, value);
+    const parsed = parseValue(game, value, result.value);
     const keepsMatch = game.type === 'points' || Number(match) === result.match_id;
     const matchId = keepsMatch ? result.match_id : resolveMatch(game, match, result.player_id);
     if (parsed === result.value && matchId === result.match_id && !photo) return;

@@ -75,6 +75,11 @@ export function playerRoutes({ store, sessions, photos }) {
     res.render('player/ranking', { title: res.locals.t('Ranking'), ...store.partySummary(res.locals.party.id) });
   });
 
+  // Read again after the upload, which can be slow: the party may have been closed meanwhile.
+  const requireOpen = (partyId) => {
+    if (!store.getParty(partyId).is_open) throw new UserError('The party is closed and no longer takes results.');
+  };
+
   const loadGame = (req, res, next) => {
     const game = store.getGame(req.params.id);
     if (game.party_id !== res.locals.party.id) throw notFound();
@@ -97,9 +102,9 @@ export function playerRoutes({ store, sessions, photos }) {
 
   router.post('/games/:id/results', requirePlayer, loadGame, photos.upload, async (req, res) => {
     const { me, party, game } = res.locals;
-    if (!party.is_open) throw new UserError('The party is closed and no longer takes results.');
     const photo = await photos.save(req.file);
     try {
+      requireOpen(party.id);
       store.addResult({ game, player: me, value: req.body?.value, match: req.body?.match, photo });
     } catch (err) {
       if (photo) await photos.remove([photo]);
@@ -129,9 +134,9 @@ export function playerRoutes({ store, sessions, photos }) {
 
   router.post('/results/:id', requirePlayer, loadOwnResult, photos.upload, async (req, res) => {
     const { party, game, result, t } = res.locals;
-    if (!party.is_open) throw new UserError('The party is closed and no longer takes results.');
     const photo = await photos.save(req.file);
     try {
+      requireOpen(party.id);
       store.correctResult(result.id, { value: req.body?.value, match: req.body?.match, photo }, 'player');
     } catch (err) {
       if (photo) await photos.remove([photo]);

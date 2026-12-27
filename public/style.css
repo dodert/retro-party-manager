@@ -85,7 +85,7 @@ footer { display: flex; justify-content: space-between; align-items: center; max
 .rank-5 { --rank: var(--green); }
 .rank-6 { --rank: var(--peach); }
 .scores { width: 100%; border-collapse: collapse; }
-.scores th { text-align: left; font-weight: 400; font-size: .875rem; color: var(--muted); padding: 0 .5rem .5rem; }
+.scores th { text-align: left; font-weight: 400; font-size: .875rem; color: var(--muted); padding: 0 .5rem .5rem; overflow-wrap: normal; }
 .scores td { padding: .625rem .5rem; border-top: 2px solid var(--panel); }
 .scores .pos, .scores td.num { font: .8125rem/1.5 var(--pixel); color: var(--rank); white-space: nowrap; }
 .scores .num { text-align: right; }

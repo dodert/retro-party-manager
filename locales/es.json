@@ -16,6 +16,7 @@
   "This player already has a position in match {number}.": "Ya hay un puesto apuntado para este jugador en la partida {number}.",
   "Match {number} is already full.": "La partida {number} ya está completa.",
   "The photo cannot be larger than {max} MB.": "La foto no puede pasar de {max} MB.",
+  "The photo cannot have more than {max} megapixels.": "La foto no puede tener más de {max} megapíxeles.",
   "The form could not be read.": "No se ha podido leer el formulario.",
   "The photo could not be read. Try a JPG or PNG image.": "No se ha podido leer la foto. Prueba con una imagen JPG o PNG.",
   "Too many failed attempts. Wait a few minutes and try again.": "Demasiados intentos fallidos. Espera unos minutos y vuelve a probar.",

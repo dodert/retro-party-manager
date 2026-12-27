@@ -5,6 +5,7 @@ import path from 'node:path';
 import test, { after, before, beforeEach } from 'node:test';
 import sharp from 'sharp';
 import { createApp } from '../src/app.js';
+import { networkOf } from '../src/auth.js';
 import { loadConfig } from '../src/config.js';
 
 const env = { ADMIN_USER: 'boss', ADMIN_PASSWORD: 'a-long-password', TRUST_PROXY: '1' };
@@ -47,6 +48,7 @@ function browser() {
   }
   return {
     get: (url) => request(url),
+    stream: (url, body, headers) => request(url, { method: 'POST', body, duplex: 'half', headers: { origin: base, ...headers } }),
     post: (url, body = {}, { from = '/', headers } = {}) => request(url, {
       method: 'POST',
       body: body instanceof FormData ? body : new URLSearchParams(body),
@@ -97,6 +99,20 @@ test('admin requires a session and limits failed attempts', async () => {
   for (let i = 0; i < 10; i++) await b.post('/admin/login', { user: 'boss', password: 'wrong' }, { from: '/admin/login' });
   const blocked = await b.post('/admin/login', { user: env.ADMIN_USER, password: env.ADMIN_PASSWORD });
   assert.equal(blocked.status, 429);
+});
+
+test('an IPv6 network cannot avoid the limit by changing address', async () => {
+  assert.equal(networkOf('2001:db8:0:1::5'), networkOf('2001:0db8::1:a:b:c:d'));
+  assert.notEqual(networkOf('2001:db8:0:1::5'), networkOf('2001:db8:0:2::5'));
+  assert.equal(networkOf('::1'), '0:0:0:0');
+  assert.equal(networkOf('::ffff:192.0.2.1'), '::ffff:192.0.2.1');
+  assert.equal(networkOf('192.0.2.1'), '192.0.2.1');
+
+  const b = browser();
+  const login = (n, password) => b.post('/admin/login', { user: env.ADMIN_USER, password },
+    { headers: { 'x-forwarded-for': `2001:db8::${n}` } });
+  for (let i = 1; i <= 10; i++) await login(i, 'wrong');
+  assert.equal((await login(11, env.ADMIN_PASSWORD)).status, 429);
 });
 
 test('a player cannot use the admin', async () => {
@@ -207,6 +223,58 @@ test('rejects files that are not photos', async () => {
     assert.match((await b.get(url)).text, /No se ha podido leer la foto/);
   }
   assert.equal(store.partySummary(partyId).results.length, 0);
+});
+
+test('rejects huge pictures hidden in small files, and keeps taking photos', async () => {
+  const picture = (side) => sharp({ create: { width: side, height: side, channels: 3, background: 'red' } }).png().toBuffer();
+  const b = await playerBrowser(ana);
+  const url = `/games/${tetris.id}`;
+  const send = async (side) => b.post(`${url}/results`, form({ value: '10', photo: new Blob([await picture(side)]) }), { from: url });
+  await send(9000);
+  assert.match((await b.get(url)).text, /más de 64 megapíxeles/);
+  assert.equal(store.partySummary(partyId).results.length, 0);
+  await Promise.all([send(20), send(30)]);
+  assert.equal(store.partySummary(partyId).results.filter((r) => r.photo).length, 2);
+});
+
+test('a malformed form is a mistake of the sender, not a server error', async () => {
+  const b = await playerBrowser(ana);
+  const url = `/games/${tetris.id}/results`;
+  assert.equal((await b.post(url, form({ 'value[a]': '1' }))).status, 303);
+  const broken = { 'content-type': 'multipart/form-data; boundary=x' };
+  assert.equal((await b.post(url, { value: '1' }, { headers: broken })).status, 303);
+  assert.equal(store.partySummary(partyId).results.length, 0);
+});
+
+test('closing the party also stops the uploads in progress', async () => {
+  const b = await playerBrowser(ana);
+  const url = `/games/${tetris.id}/results`;
+  let closed = false;
+  const body = new ReadableStream({
+    async pull(controller) {
+      if (closed) {
+        controller.enqueue(Buffer.from('\r\n\r\n777\r\n--x--\r\n'));
+        return controller.close();
+      }
+      controller.enqueue(Buffer.from('--x\r\nContent-Disposition: form-data; name="value"'));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      store.updateParty(partyId, { name: 'Party', isOpen: false });
+      closed = true;
+    },
+  });
+  await b.stream(url, body, { 'content-type': 'multipart/form-data; boundary=x' });
+  assert.match((await b.get(`/games/${tetris.id}`)).text, /cerrada/);
+  assert.equal(store.partySummary(partyId).results.length, 0);
+});
+
+test('a position stays valid after the game loses positions', () => {
+  store.updateGame(smash.id, { name: 'Smash Bros', type: 'position', maxPlayers: '4' });
+  const id = store.addResult({ game: store.getGame(smash.id), player: ana, value: '4', match: 'new' });
+  store.updateGame(smash.id, { name: 'Smash Bros', type: 'position', maxPlayers: '2' });
+  const [match] = store.listMatches(store.getGame(smash.id));
+  store.correctResult(id, { value: '4', match: String(match.id), photo: 'x.jpg' }, 'player');
+  assert.equal(store.getResult(id).photo, 'x.jpg');
+  assert.throws(() => store.correctResult(id, { value: '3', match: String(match.id) }, 'player'), /position between/);
 });
 
 test('two players with the same position see the conflict until the admin fixes it', async () => {
