@@ -13,6 +13,9 @@
           <% if (c.old_match_number !== c.new_match_number) { %>
             <span><%= t('Match {before} changed to match {after}', { before: c.old_match_number, after: c.new_match_number }) %></span>
           <% } %>
+          <% if (c.new_rivals) { %>
+            <span><%= t('Rivals: {before} changed to {after}', { before: list(c.old_rivals) || t('nobody'), after: list(c.new_rivals) }) %></span>
+          <% } %>
           <% if (c.photo_changed) { %>
             <span>
               <%= c.old_photo ? t('Photo replaced') : t('Photo added') %>

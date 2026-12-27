@@ -6,6 +6,8 @@ import sharp from 'sharp';
 import { UserError } from './errors.js';
 
 const MAX_UPLOAD_MB = 20;
+// A form can carry one field per rival, and a match has at most 99 players.
+const MAX_FIELDS = 120;
 const MAX_SIDE = 1600;
 const FORMATS = ['jpeg', 'png', 'webp', 'heif', 'gif'];
 
@@ -15,7 +17,7 @@ export function createPhotos(dataDir) {
 
   const parser = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 1, fields: 10 },
+    limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 1, fields: MAX_FIELDS },
   }).single('photo');
 
   /** Express middleware: parses the form and leaves the picture, if any, in req.file. */

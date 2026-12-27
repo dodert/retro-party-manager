@@ -144,6 +144,13 @@ legend { padding: 0; margin-bottom: .375rem; }
 .positions span { display: grid; place-items: center; min-height: 3.25rem; font: .875rem/1 var(--pixel); background: var(--bg); border: 2px solid var(--line); }
 .positions :checked + span { background: var(--yellow); border-color: var(--yellow); color: var(--bg); }
 .positions :focus-visible + span { outline: 3px solid var(--text); outline-offset: 2px; }
+.rivals .hint { margin: 0 0 .5rem; }
+.rival-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .375rem; }
+.rival-list .choice { margin: 0; min-width: 0; cursor: pointer; }
+/* Joining a match that somebody else recorded does not change who plays it. */
+form:not(:has([data-picks-rivals]:checked)) .rivals { display: none; }
+.notice p { margin: 0 0 .5rem; }
+.notice p:last-child { margin: 0; }
 details form { margin-top: 1rem; }
 summary { cursor: pointer; padding: .5rem 0; color: var(--blue); }
 

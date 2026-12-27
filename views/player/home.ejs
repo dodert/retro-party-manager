@@ -5,6 +5,12 @@
   <div><span><%= t('Leader') %></span><strong><%= number(overall[0].total) %></strong></div>
 </div>
 <% myConflicts.forEach((conflict) => { %><%- include('../partials/conflict', { conflict, isAdminArea: false }) %><% }) %>
+<% pendingMatches.forEach((m) => { %>
+  <div class="notice">
+    <p><strong><%= t('{game}, match {number}:', { game: m.game_name, number: m.number }) %></strong> <%= t('you played against {players} and your position is missing.', { players: list(m.rivals) }) %></p>
+    <p class="actions"><a class="button small" href="/games/<%= m.game_id %>?match=<%= m.id %>"><%= t('Record my position') %></a></p>
+  </div>
+<% }) %>
 <h1><%= t('Choose a game') %></h1>
 <% if (!games.length) { %>
   <p class="empty"><%= t('There are no games yet. Check again when the party starts.') %></p>

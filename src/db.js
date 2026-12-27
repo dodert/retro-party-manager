@@ -71,6 +71,19 @@ const MIGRATIONS = [
   );
   CREATE INDEX result_changes_by_result ON result_changes (result_id);
   `,
+  // Who plays each match, whether or not they have recorded their position yet.
+  `
+  CREATE TABLE match_players (
+    match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+    player_id INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    PRIMARY KEY (match_id, player_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX match_players_by_player ON match_players (player_id);
+  INSERT INTO match_players (match_id, player_id)
+    SELECT match_id, player_id FROM results WHERE match_id IS NOT NULL;
+  ALTER TABLE result_changes ADD COLUMN old_rivals TEXT;
+  ALTER TABLE result_changes ADD COLUMN new_rivals TEXT;
+  `,
 ];
 
 export function openDb(dataDir) {

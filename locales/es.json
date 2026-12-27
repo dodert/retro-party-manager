@@ -188,5 +188,18 @@
   "Match {before} changed to match {after}": "De la partida {before} a la {after}",
   "Photo replaced": "Foto cambiada",
   "Photo added": "Foto añadida",
-  "View previous photo": "Ver la foto anterior"
+  "View previous photo": "Ver la foto anterior",
+  "This game allows up to {limit} players per match.": "Este juego admite hasta {limit} jugadores por partida.",
+  "Choose who you played against.": "Elige contra quién has jugado.",
+  "{name} has already recorded a position in this match and cannot be removed.": "{name} ya ha apuntado su puesto en esta partida y no se puede quitar.",
+  "{name} not recorded yet": "{name} sin apuntar",
+  "Rival": "Rival",
+  "Rivals": "Rivales",
+  "There are no other players in the party yet.": "Todavía no hay más participantes en la party.",
+  "Choose everyone else who played, up to {count}.": "Marca a los demás que han jugado, hasta {count}.",
+  "against {players}": "contra {players}",
+  "you played against {players} and your position is missing.": "has jugado contra {players} y falta tu puesto.",
+  "Record my position": "Apuntar mi puesto",
+  "Rivals: {before} changed to {after}": "Rivales: de {before} a {after}",
+  "nobody": "nadie"
 }

@@ -13,7 +13,7 @@
         </select>
       </label>
     <% } %>
-    <%- include('../partials/value-fields', { game, limit, matches, playerId: result ? result.player_id : null, result }) %>
+    <%- include('../partials/value-fields', { game, limit, players, matches, playerId: result ? result.player_id : null, result }) %>
     <button class="primary"><%= result ? t('Save correction') : t('Add result') %></button>
   </form>
 <% } %>

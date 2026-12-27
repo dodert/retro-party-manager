@@ -8,13 +8,22 @@ import { openDb } from '../src/db.js';
 test('a database from the first version is upgraded and keeps its data', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'party-db-'));
   let db = openDb(dir);
-  db.exec("DROP TABLE result_changes; INSERT INTO parties (name, created_at) VALUES ('Old', '2026-12-27')");
+  db.exec(`
+    DROP TABLE result_changes;
+    DROP TABLE match_players;
+    INSERT INTO parties (name, created_at) VALUES ('Old', '2026-12-27');
+    INSERT INTO players (party_id, name, code, token, created_at) VALUES (1, 'Ana', 'A', 'A', '2026-12-27');
+    INSERT INTO games (party_id, name, type, created_at) VALUES (1, 'Smash Bros', 'position', '2026-12-27');
+    INSERT INTO matches (game_id, number) VALUES (1, 1);
+    INSERT INTO results (game_id, player_id, match_id, value, created_at) VALUES (1, 1, 1, 1, '2026-12-27');
+  `);
   db.pragma('user_version = 1');
   db.close();
 
   db = openDb(dir);
   assert.equal(db.prepare('SELECT name FROM parties').pluck().get(), 'Old');
   assert.equal(db.prepare('SELECT COUNT(*) FROM result_changes').pluck().get(), 0);
+  assert.deepEqual(db.prepare('SELECT * FROM match_players').all(), [{ match_id: 1, player_id: 1 }]);
   db.close();
   fs.rmSync(dir, { recursive: true });
 });

@@ -163,9 +163,9 @@ export function adminRoutes({ config, store, sessions, photos }) {
 
   router.post('/games/:id/results', (req, res) => {
     const game = store.getGame(req.params.id);
-    const { playerId, value, match } = req.body ?? {};
+    const { playerId, value, match, rivals } = req.body ?? {};
     if (!playerId) throw new UserError('Choose a player.');
-    store.addResult({ game, player: store.getPlayer(playerId), value, match });
+    store.addResult({ game, player: store.getPlayer(playerId), value, match, rivals });
     done(req, res, `/admin/parties/${game.party_id}`, 'Result added.');
   });
 
@@ -176,7 +176,7 @@ export function adminRoutes({ config, store, sessions, photos }) {
 
   router.post('/results/:id', (req, res) => {
     const result = store.getResult(req.params.id);
-    store.correctResult(result.id, { value: req.body?.value, match: req.body?.match }, 'admin');
+    store.correctResult(result.id, { value: req.body?.value, match: req.body?.match, rivals: req.body?.rivals }, 'admin');
     done(req, res, `/admin/parties/${result.party_id}`, 'Result corrected.');
   });
 

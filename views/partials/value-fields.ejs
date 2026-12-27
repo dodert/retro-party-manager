@@ -1,29 +1,53 @@
-<%# game, limit, matches, playerId (null = not chosen yet), result (null = new) %>
+<%# game, limit, players, matches, selectedMatch (optional), playerId (null = not chosen yet), result (null = new) %>
 <% if (game.type === 'points') { %>
   <label>
     <%= t('Score') %>
     <input class="score-input" name="value" inputmode="numeric" autocomplete="off" required
       placeholder="15000" value="<%= result ? result.value : '' %>">
   </label>
-<% } else { %>
+<% } else {
+  const chosenId = result?.match_id ?? locals.selectedMatch?.id;
+  const chosenRivals = matches.find((m) => m.id === result?.match_id)?.players ?? [];
+  const candidates = players.filter((p) => p.id !== playerId); %>
   <fieldset>
     <legend><%= t('Match') %></legend>
     <% matches.forEach((m) => {
       const isCurrent = result?.match_id === m.id;
       const alreadyIn = playerId !== null && m.entries.some((r) => r.player_id === playerId);
-      const disabled = !isCurrent && (m.isFull || alreadyIn); %>
+      const disabled = !isCurrent && (alreadyIn || (m.isFull && !m.pending.some((p) => playerId === null || p.id === playerId))); %>
       <label class="choice">
-        <input type="radio" name="match" value="<%= m.id %>" required <%= isCurrent ? 'checked' : '' %> <%= disabled ? 'disabled' : '' %>>
+        <input type="radio" name="match" value="<%= m.id %>" required <%- isCurrent ? 'data-picks-rivals' : '' %> <%= m.id === chosenId ? 'checked' : '' %> <%= disabled ? 'disabled' : '' %>>
         <span>
           <strong><%= t('Match {number}', { number: m.number }) %></strong><% if (disabled) { %> (<%= alreadyIn ? t('already recorded') : t('full') %>)<% } %>
-          <small><%= m.entries.map((r) => `${r.player_name} ${ordinal(r.value)}`).join(', ') %></small>
+          <small><%= [
+            ...m.entries.map((r) => `${r.player_name} ${ordinal(r.value)}`),
+            ...m.pending.map((p) => t('{name} not recorded yet', { name: p.name })),
+          ].join(', ') %></small>
         </span>
       </label>
     <% }) %>
     <label class="choice">
-      <input type="radio" name="match" value="new" required <%= matches.length ? '' : 'checked' %>>
+      <input type="radio" name="match" value="new" required data-picks-rivals <%= matches.length ? '' : 'checked' %>>
       <span><strong><%= t('New match') %></strong><small><%= t('Choose it only if nobody has recorded it yet.') %></small></span>
     </label>
+  </fieldset>
+  <fieldset class="rivals">
+    <legend><%= limit === 2 ? t('Rival') : t('Rivals') %></legend>
+    <% if (!candidates.length) { %>
+      <p class="empty"><%= t('There are no other players in the party yet.') %></p>
+    <% } else if (limit > 2) { %>
+      <p class="hint"><%= t('Choose everyone else who played, up to {count}.', { count: Math.min(limit - 1, candidates.length) }) %></p>
+    <% } %>
+    <%# Always sent, so that a form with nobody chosen differs from one without this field. %>
+    <input type="hidden" name="rivals" value="">
+    <div class="rival-list">
+      <% candidates.forEach((p) => { %>
+        <label class="choice">
+          <input type="<%= limit === 2 ? 'radio' : 'checkbox' %>" name="rivals" value="<%= p.id %>" <%= chosenRivals.some((c) => c.id === p.id) ? 'checked' : '' %>>
+          <span><%= p.name %></span>
+        </label>
+      <% }) %>
+    </div>
   </fieldset>
   <fieldset>
     <legend><%= t('Position') %></legend>

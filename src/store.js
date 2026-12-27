@@ -68,11 +68,15 @@ export function createStore(db) {
   const RESULT_SELECT = `
     SELECT r.*, m.number AS match_number, p.name AS player_name, g.name AS game_name,
            g.type AS game_type, g.party_id,
-           (SELECT changed_by FROM result_changes c WHERE c.result_id = r.id ORDER BY c.id DESC LIMIT 1) AS last_changed_by
+           (SELECT changed_by FROM result_changes c WHERE c.result_id = r.id ORDER BY c.id DESC LIMIT 1) AS last_changed_by,
+           (SELECT json_group_array(name) FROM (
+              SELECT rp.name FROM match_players mp JOIN players rp ON rp.id = mp.player_id
+              WHERE mp.match_id = r.match_id AND mp.player_id <> r.player_id ORDER BY rp.name)) AS rivals
     FROM results r
     JOIN players p ON p.id = r.player_id
     JOIN games g ON g.id = r.game_id
     LEFT JOIN matches m ON m.id = r.match_id`;
+  const parseRivals = (result) => ({ ...result, rivals: JSON.parse(result.rivals) });
 
   // Parties
 
@@ -237,19 +241,70 @@ export function createStore(db) {
   // Results
 
   const listResults = (partyId) =>
-    all(`${RESULT_SELECT} WHERE g.party_id = ? ORDER BY r.created_at DESC, r.id DESC`, partyId);
-  const getResult = (id) => must(get(`${RESULT_SELECT} WHERE r.id = ?`, id));
+    all(`${RESULT_SELECT} WHERE g.party_id = ? ORDER BY r.created_at DESC, r.id DESC`, partyId).map(parseRivals);
+  const getResult = (id) => parseRivals(must(get(`${RESULT_SELECT} WHERE r.id = ?`, id)));
 
   const positionLimit = (game) =>
     game.max_players ?? Math.max(2, get('SELECT COUNT(*) AS n FROM players WHERE party_id = ?', game.party_id).n);
 
-  /** Matches of a game, newest first, with who has already noted a position. */
+  const listMatchPlayers = (matchId) =>
+    all('SELECT p.* FROM match_players mp JOIN players p ON p.id = mp.player_id WHERE mp.match_id = ? ORDER BY p.name', matchId);
+
+  /** Matches of a game, newest first, with who plays them and who has already noted a position. */
   function listMatches(game) {
     const results = all(`${RESULT_SELECT} WHERE r.game_id = ? ORDER BY r.value, p.name`, game.id);
     return all('SELECT * FROM matches WHERE game_id = ? ORDER BY number DESC', game.id).map((match) => {
       const entries = results.filter((r) => r.match_id === match.id);
-      return { ...match, entries, isFull: entries.length >= positionLimit(game) };
+      const players = listMatchPlayers(match.id);
+      return {
+        ...match,
+        players,
+        entries,
+        pending: players.filter((p) => !entries.some((r) => r.player_id === p.id)),
+        isFull: players.length >= positionLimit(game),
+      };
     });
+  }
+
+  /** Matches that someone else recorded with this player, who has not noted a position yet. */
+  const listPendingMatches = (playerId) =>
+    all(`SELECT m.*, g.name AS game_name FROM match_players mp
+         JOIN matches m ON m.id = mp.match_id JOIN games g ON g.id = m.game_id
+         WHERE mp.player_id = ? AND NOT EXISTS
+           (SELECT 1 FROM results r WHERE r.match_id = m.id AND r.player_id = mp.player_id)
+         ORDER BY m.id DESC`, playerId)
+      .map((match) => ({ ...match, rivals: listMatchPlayers(match.id).filter((p) => p.id !== playerId).map((p) => p.name) }));
+
+  /** Players chosen in a form as rivals of `playerId`. */
+  function parseRivalIds(game, input, playerId) {
+    const party = new Set(listPlayers(game.party_id).map((p) => p.id));
+    const ids = new Set([input].flat().filter(Boolean).map(Number));
+    ids.delete(playerId);
+    if ([...ids].some((id) => !party.has(id))) throw notFound();
+    const limit = positionLimit(game);
+    if (ids.size >= limit) throw new UserError('This game allows up to {limit} players per match.', { params: { limit } });
+    return ids;
+  }
+
+  const addMatchPlayer = (matchId, playerId) =>
+    run('INSERT OR IGNORE INTO match_players (match_id, player_id) VALUES (?, ?)', matchId, playerId);
+
+  /** Replaces the rivals of `playerId` in a match. Returns whether anything has changed. */
+  function updateRivals(game, matchId, input, playerId) {
+    const match = listMatches(game).find((m) => m.id === matchId);
+    const current = match.players.filter((p) => p.id !== playerId);
+    const chosen = [input].flat().filter(Boolean).map(Number).filter((id) => id !== playerId);
+    if (current.length === new Set(chosen).size && current.every((p) => chosen.includes(p.id))) return false;
+
+    const rivals = parseRivalIds(game, input, playerId);
+    if (!rivals.size) throw new UserError('Choose who you played against.');
+    const recorded = match.entries.find((r) => r.player_id !== playerId && !rivals.has(r.player_id));
+    if (recorded) {
+      throw new UserError('{name} has already recorded a position in this match and cannot be removed.', { params: { name: recorded.player_name } });
+    }
+    run('DELETE FROM match_players WHERE match_id = ? AND player_id <> ?', matchId, playerId);
+    rivals.forEach((id) => addMatchPlayer(matchId, id));
+    return true;
   }
 
   function parseValue(game, input) {
@@ -262,52 +317,70 @@ export function createStore(db) {
     return value;
   }
 
-  function resolveMatch(game, choice, playerId) {
+  function resolveMatch(game, choice, playerId, rivalInput) {
     if (game.type === 'points') return null;
     if (choice === 'new') {
+      const rivals = parseRivalIds(game, rivalInput, playerId);
+      if (!rivals.size) throw new UserError('Choose who you played against.');
       const { next } = get('SELECT COALESCE(MAX(number), 0) + 1 AS next FROM matches WHERE game_id = ?', game.id);
-      return Number(run('INSERT INTO matches (game_id, number) VALUES (?, ?)', game.id, next).lastInsertRowid);
+      const id = Number(run('INSERT INTO matches (game_id, number) VALUES (?, ?)', game.id, next).lastInsertRowid);
+      [playerId, ...rivals].forEach((member) => addMatchPlayer(id, member));
+      return id;
     }
     const match = listMatches(game).find((m) => m.id === Number(choice));
     if (!match) throw new UserError('Choose the match.');
     if (match.entries.some((r) => r.player_id === playerId)) {
       throw new UserError('This player already has a position in match {number}.', { params: { number: match.number } });
     }
-    if (match.isFull) throw new UserError('Match {number} is already full.', { params: { number: match.number } });
+    if (match.isFull && !match.players.some((p) => p.id === playerId)) {
+      throw new UserError('Match {number} is already full.', { params: { number: match.number } });
+    }
+    addMatchPlayer(match.id, playerId);
     return match.id;
   }
 
-  const addResult = tx(({ game, player, value, match, photo = null }) => {
+  const addResult = tx(({ game, player, value, match, rivals, photo = null }) => {
     if (player.party_id !== game.party_id) throw notFound();
     const parsed = parseValue(game, value);
-    const matchId = resolveMatch(game, match, player.id);
+    const matchId = resolveMatch(game, match, player.id, rivals);
     return Number(run(
       'INSERT INTO results (game_id, player_id, match_id, value, photo, created_at) VALUES (?, ?, ?, ?, ?, ?)',
       game.id, player.id, matchId, parsed, photo, now(),
     ).lastInsertRowid);
   });
 
-  /** Changes a result and records the change. `changedBy` is 'player' or 'admin'. */
-  const correctResult = tx((id, { value, match, photo = null }, changedBy) => {
+  /**
+   * Changes a result and records the change. `changedBy` is 'player' or 'admin'.
+   * Without `rivals`, the match keeps the ones it has.
+   */
+  const correctResult = tx((id, { value, match, rivals, photo = null }, changedBy) => {
     const result = getResult(id);
     const game = getGame(result.game_id);
     const parsed = parseValue(game, value);
     const keepsMatch = game.type === 'points' || Number(match) === result.match_id;
-    const matchId = keepsMatch ? result.match_id : resolveMatch(game, match, result.player_id);
-    if (parsed === result.value && matchId === result.match_id && !photo) return;
+    const matchId = keepsMatch ? result.match_id : resolveMatch(game, match, result.player_id, rivals);
+    const rivalsChanged = keepsMatch && matchId !== null && rivals !== undefined
+      && updateRivals(game, matchId, rivals, result.player_id);
+    if (parsed === result.value && matchId === result.match_id && !photo && !rivalsChanged) return;
+    if (!keepsMatch) {
+      run('DELETE FROM match_players WHERE match_id = ? AND player_id = ?', result.match_id, result.player_id);
+    }
 
     const time = now();
     run('UPDATE results SET value = ?, match_id = ?, photo = ?, corrected_at = ? WHERE id = ?',
       parsed, matchId, photo ?? result.photo, time, id);
+    const updated = getResult(id);
     run(`INSERT INTO result_changes (result_id, changed_by, old_value, new_value, old_match_number, new_match_number,
-           photo_changed, old_photo, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    id, changedBy, result.value, parsed, result.match_number, getResult(id).match_number,
-    photo ? 1 : 0, photo ? result.photo : null, time);
+           photo_changed, old_photo, old_rivals, new_rivals, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    id, changedBy, result.value, parsed, result.match_number, updated.match_number,
+    photo ? 1 : 0, photo ? result.photo : null,
+    rivalsChanged ? JSON.stringify(result.rivals) : null, rivalsChanged ? JSON.stringify(updated.rivals) : null, time);
     deleteEmptyMatches();
   });
 
   const listChanges = (resultId) =>
-    all('SELECT * FROM result_changes WHERE result_id = ? ORDER BY id DESC', resultId);
+    all('SELECT * FROM result_changes WHERE result_id = ? ORDER BY id DESC', resultId)
+      .map((c) => ({ ...c, old_rivals: JSON.parse(c.old_rivals), new_rivals: JSON.parse(c.new_rivals) }));
   const getChange = (id) => must(get('SELECT * FROM result_changes WHERE id = ?', id));
 
   const deleteResult = tx((id) => {
@@ -342,7 +415,7 @@ export function createStore(db) {
     regenerateAccess, deletePlayer,
     listGames, getGame, createGame, updateGame, deleteGame,
     addTestData,
-    getResult, listMatches, positionLimit, addResult, correctResult, listChanges, getChange, deleteResult,
+    getResult, listMatches, listPendingMatches, positionLimit, addResult, correctResult, listChanges, getChange, deleteResult,
     partySummary,
   };
 }

@@ -105,7 +105,7 @@ test('a player cannot use the admin', async () => {
 });
 
 test('every admin page loads', async () => {
-  const id = store.addResult({ game: smash, player: ana, value: '1', match: 'new' });
+  const id = store.addResult({ game: smash, player: ana, value: '1', match: 'new', rivals: String(beto.id) });
   const admin = await adminBrowser();
   const root = `/admin/parties/${partyId}`;
   for (const url of ['/admin', root, `${root}/players`, `${root}/games`, `${root}/ranking`, `${root}/settings`,
@@ -212,7 +212,7 @@ test('rejects files that are not photos', async () => {
 test('two players with the same position see the conflict until the admin fixes it', async () => {
   const [a, b, admin] = [await playerBrowser(ana), await playerBrowser(beto), await adminBrowser()];
   const url = `/games/${smash.id}`;
-  await a.post(`${url}/results`, form({ value: '1', match: 'new' }), { from: url });
+  await a.post(`${url}/results`, form({ value: '1', match: 'new', rivals: beto.id }), { from: url });
   const [match] = store.listMatches(smash);
   await b.post(`${url}/results`, form({ value: '1', match: match.id }), { from: url });
 
@@ -229,8 +229,8 @@ test('two players with the same position see the conflict until the admin fixes 
 });
 
 test('a match rejects repeated players, too many players and impossible positions', () => {
-  const add = (player, value, match) => store.addResult({ game: smash, player, value, match });
-  add(ana, '1', 'new');
+  const add = (player, value, match, rivals) => store.addResult({ game: smash, player, value, match, rivals });
+  add(ana, '1', 'new', String(beto.id));
   const [match] = store.listMatches(smash);
   assert.throws(() => add(ana, '2', match.id), /already has a position/);
   assert.throws(() => add(beto, '3', match.id), /position between/);
@@ -239,8 +239,8 @@ test('a match rejects repeated players, too many players and impossible position
 });
 
 test('moving a result to another match deletes the one left empty', () => {
-  store.addResult({ game: smash, player: ana, value: '1', match: 'new' });
-  const second = store.addResult({ game: smash, player: beto, value: '2', match: 'new' });
+  store.addResult({ game: smash, player: ana, value: '1', match: 'new', rivals: String(beto.id) });
+  const second = store.addResult({ game: smash, player: beto, value: '2', match: 'new', rivals: String(ana.id) });
   const first = store.listMatches(smash).at(-1);
   store.correctResult(second, { value: '2', match: String(first.id) }, 'admin');
   assert.deepEqual(store.listMatches(smash).map((m) => m.entries.length), [2]);
@@ -293,7 +293,7 @@ test('each position game sets its own number of positions', async () => {
 
   const b = await playerBrowser(ana);
   assert.match((await b.get(`/games/${smash.id}`)).text, /name="value" value="8"/);
-  await b.post(`/games/${smash.id}/results`, form({ value: '8', match: 'new' }));
+  await b.post(`/games/${smash.id}/results`, form({ value: '8', match: 'new', rivals: beto.id }));
   assert.equal(store.partySummary(partyId).results[0].value, 8);
 });
 
@@ -334,11 +334,80 @@ test('a player can edit their own results and every change is recorded', async (
 });
 
 test('a player can fix a conflict by correcting their own position', async () => {
-  store.addResult({ game: smash, player: ana, value: '1', match: 'new' });
+  store.addResult({ game: smash, player: ana, value: '1', match: 'new', rivals: String(beto.id) });
   const [match] = store.listMatches(smash);
   const id = store.addResult({ game: smash, player: beto, value: '1', match: String(match.id) });
   const b = await playerBrowser(beto);
   assert.match((await b.get('/party')).text, new RegExp(`href="/results/${id}"`));
   await b.post(`/results/${id}`, form({ value: '2', match: match.id }));
   assert.equal(store.partySummary(partyId).conflicts.length, 0);
+});
+
+test('one on one: the rival chosen in a new match sees it and records their position', async () => {
+  const cris = store.listPlayers(partyId)[2];
+  const [a, b, c] = [await playerBrowser(ana), await playerBrowser(beto), await playerBrowser(cris)];
+  const url = `/games/${smash.id}`;
+  assert.match((await a.get(url)).text, /type="radio" name="rivals"/);
+
+  await a.post(`${url}/results`, form({ value: '1', match: 'new', rivals: '' }), { from: url });
+  assert.match((await a.get(url)).text, /Elige contra quién has jugado/);
+  assert.equal(store.listMatches(smash).length, 0);
+
+  await a.post(`${url}/results`, form({ value: '1', match: 'new', rivals: beto.id }), { from: url });
+  const [match] = store.listMatches(smash);
+  assert.match((await a.get(url)).text, /Partida 1 contra Beto/);
+  assert.doesNotMatch((await c.get('/party')).text, /falta tu puesto/);
+  assert.match((await b.get('/party')).text, new RegExp(`contra Ana y falta tu puesto[^]*href="${url}\\?match=${match.id}"`));
+  assert.match((await b.get(url)).text, new RegExp(`value="${match.id}" required +checked`));
+
+  // The match is reserved for the rival, but the admin can record the position for them.
+  assert.throws(() => store.addResult({ game: smash, player: cris, value: '2', match: match.id }), /already full/);
+  const adminForm = (await (await adminBrowser()).get(`/admin/games/${smash.id}/results`)).text;
+  assert.doesNotMatch(adminForm.match(new RegExp(`<input[^>]*name="match" value="${match.id}"[^>]*>`))[0], /disabled/);
+
+  await b.post(`${url}/results`, form({ value: '2', match: match.id }), { from: url });
+  assert.doesNotMatch((await b.get('/party')).text, /falta tu puesto/);
+});
+
+test('free for all: a match takes several rivals, up to its limit and only from the party', async () => {
+  store.addPlayers(partyId, Array.from({ length: 30 }, (_, i) => `Extra ${i}`).join('\n'));
+  store.createGame(partyId, { name: 'Bomberman', type: 'position', maxPlayers: '3' });
+  store.createGame(partyId, { name: 'Micro Machines', type: 'position' });
+  const [bomberman, micro] = ['Bomberman', 'Micro Machines'].map((name) => store.listGames(partyId).find((g) => g.name === name));
+  const others = store.listPlayers(partyId).filter((p) => p.id !== ana.id);
+  const ids = (players) => players.map((p) => String(p.id));
+  const add = (game, rivals) => store.addResult({ game, player: ana, value: '1', match: 'new', rivals });
+
+  assert.throws(() => add(bomberman, ids(others.slice(0, 3))), /up to \{limit\} players/);
+  store.createParty({ name: 'Other', copyFrom: partyId, copyPlayers: '1' });
+  const stranger = db.prepare('SELECT id FROM players WHERE party_id <> ? ORDER BY id DESC').pluck().get(partyId);
+  assert.throws(() => add(bomberman, String(stranger)), { status: 404 });
+  assert.throws(() => add(bomberman, 'nobody'), { status: 404 });
+
+  // Every rival of a big match fits in the form.
+  const a = await playerBrowser(ana);
+  const data = form({ value: '1', match: 'new', rivals: '' });
+  ids(others).forEach((id) => data.append('rivals', id));
+  await a.post(`/games/${micro.id}/results`, data);
+  assert.equal(store.listMatches(micro)[0].players.length, others.length + 1);
+});
+
+test('the rivals of a match can be edited, except those who have recorded, and the change is kept', async () => {
+  const cris = store.listPlayers(partyId)[2];
+  const id = store.addResult({ game: smash, player: ana, value: '1', match: 'new', rivals: String(beto.id) });
+  const [match] = store.listMatches(smash);
+  const a = await playerBrowser(ana);
+  const url = `/results/${id}`;
+
+  await a.post(url, form({ value: '1', match: match.id, rivals: beto.id }), { from: url });
+  assert.equal(store.listChanges(id).length, 0);
+  await a.post(url, form({ value: '1', match: match.id, rivals: cris.id }), { from: url });
+  assert.deepEqual(store.getResult(id).rivals, ['Cris']);
+  assert.match((await a.get(url)).text, /Rivales: de Beto a Cris/);
+  assert.equal(store.listPendingMatches(beto.id).length, 0);
+
+  store.addResult({ game: smash, player: cris, value: '2', match: match.id });
+  await a.post(url, form({ value: '1', match: match.id, rivals: beto.id }), { from: url });
+  assert.match((await a.get(url)).text, /Cris ya ha apuntado su puesto/);
+  assert.deepEqual(store.getResult(id).rivals, ['Cris']);
 });
