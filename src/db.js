@@ -56,6 +56,21 @@ const MIGRATIONS = [
     expires_at INTEGER NOT NULL
   );
   `,
+  `
+  CREATE TABLE result_changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    result_id INTEGER NOT NULL REFERENCES results(id) ON DELETE CASCADE,
+    changed_by TEXT NOT NULL CHECK (changed_by IN ('player', 'admin')),
+    old_value INTEGER NOT NULL,
+    new_value INTEGER NOT NULL,
+    old_match_number INTEGER,
+    new_match_number INTEGER,
+    photo_changed INTEGER NOT NULL DEFAULT 0,
+    old_photo TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX result_changes_by_result ON result_changes (result_id);
+  `,
 ];
 
 export function openDb(dataDir) {

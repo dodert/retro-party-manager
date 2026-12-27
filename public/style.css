@@ -168,3 +168,6 @@ button:disabled { opacity: .6; cursor: default; }
 
 .footer-actions { display: flex; align-items: center; }
 .language { display: inline-block; }
+
+.changes li { padding: .625rem 0; border-top: 2px solid var(--panel); }
+.changes span { display: block; }

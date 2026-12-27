@@ -23,4 +23,5 @@
     <button class="danger"><%= t('Delete result') %></button>
   </form>
 <% } %>
+<% if (result) { %><%- include('../partials/changes', { changes, result }) %><% } %>
 <%- include('bottom') %>

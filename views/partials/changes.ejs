@@ -1,0 +1,26 @@
+<%# changes, result %>
+<% if (changes.length) { %>
+  <section>
+    <h2><%= t('Change history') %></h2>
+    <ul class="changes">
+      <% changes.forEach((c) => { %>
+        <li>
+          <strong><%= c.changed_by === 'player' ? result.player_name : t('Admin') %></strong>
+          <small><%= dateTime(c.created_at) %></small>
+          <% if (c.old_value !== c.new_value) { %>
+            <span><%= t('{before} changed to {after}', { before: resultValue(result.game_type, c.old_value), after: resultValue(result.game_type, c.new_value) }) %></span>
+          <% } %>
+          <% if (c.old_match_number !== c.new_match_number) { %>
+            <span><%= t('Match {before} changed to match {after}', { before: c.old_match_number, after: c.new_match_number }) %></span>
+          <% } %>
+          <% if (c.photo_changed) { %>
+            <span>
+              <%= c.old_photo ? t('Photo replaced') : t('Photo added') %>
+              <% if (c.old_photo) { %><a href="/photos/changes/<%= c.id %>"><%= t('View previous photo') %></a><% } %>
+            </span>
+          <% } %>
+        </li>
+      <% }) %>
+    </ul>
+  </section>
+<% } %>

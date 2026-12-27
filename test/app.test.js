@@ -242,7 +242,7 @@ test('moving a result to another match deletes the one left empty', () => {
   store.addResult({ game: smash, player: ana, value: '1', match: 'new' });
   const second = store.addResult({ game: smash, player: beto, value: '2', match: 'new' });
   const first = store.listMatches(smash).at(-1);
-  store.correctResult(second, { value: '2', match: String(first.id) });
+  store.correctResult(second, { value: '2', match: String(first.id) }, 'admin');
   assert.deepEqual(store.listMatches(smash).map((m) => m.entries.length), [2]);
 });
 
@@ -295,4 +295,50 @@ test('each position game sets its own number of positions', async () => {
   assert.match((await b.get(`/games/${smash.id}`)).text, /name="value" value="8"/);
   await b.post(`/games/${smash.id}/results`, form({ value: '8', match: 'new' }));
   assert.equal(store.partySummary(partyId).results[0].value, 8);
+});
+
+test('a player can edit their own results and every change is recorded', async () => {
+  const picture = (color) => sharp({ create: { width: 9, height: 9, channels: 3, background: color } }).png().toBuffer();
+  const photo = async (color) => new Blob([await picture(color)], { type: 'image/png' });
+  const [a, b, admin] = [await playerBrowser(ana), await playerBrowser(beto), await adminBrowser()];
+  await a.post(`/games/${tetris.id}/results`, form({ value: '100', photo: await photo('red') }));
+  const [{ id, photo: firstPhoto }] = store.partySummary(partyId).results;
+  const url = `/results/${id}`;
+
+  assert.equal((await b.get(url)).status, 404);
+  assert.equal((await b.post(url, form({ value: '1' }))).status, 404);
+
+  await a.post(url, form({ value: '100' }), { from: url });
+  assert.equal(store.listChanges(id).length, 0);
+  await a.post(url, form({ value: '250', photo: await photo('blue') }), { from: url });
+  await admin.post(`/admin/results/${id}`, { value: '200' });
+
+  const [second, first] = store.listChanges(id);
+  assert.deepEqual([first.changed_by, first.old_value, first.new_value, first.old_photo], ['player', 100, 250, firstPhoto]);
+  assert.deepEqual([second.changed_by, second.old_value, second.new_value, second.photo_changed], ['admin', 250, 200, 0]);
+  for (const page of [await a.get(url), await admin.get(`/admin/results/${id}`)]) {
+    assert.match(page.text, /De 100 pts a 250 pts/);
+    assert.match(page.text, /De 250 pts a 200 pts/);
+  }
+
+  const previous = `/photos/changes/${first.id}`;
+  assert.equal((await admin.get(previous)).type, 'image/jpeg');
+  assert.equal((await b.get(previous)).status, 404);
+
+  store.updateParty(partyId, { name: 'Party', isOpen: false });
+  await a.post(url, form({ value: '999' }), { from: url });
+  assert.equal(store.getResult(id).value, 200);
+
+  await admin.post(`/admin/results/${id}/delete`);
+  assert.equal(fs.existsSync(path.join(dataDir, 'photos', firstPhoto)), false);
+});
+
+test('a player can fix a conflict by correcting their own position', async () => {
+  store.addResult({ game: smash, player: ana, value: '1', match: 'new' });
+  const [match] = store.listMatches(smash);
+  const id = store.addResult({ game: smash, player: beto, value: '1', match: String(match.id) });
+  const b = await playerBrowser(beto);
+  assert.match((await b.get('/party')).text, new RegExp(`href="/results/${id}"`));
+  await b.post(`/results/${id}`, form({ value: '2', match: match.id }));
+  assert.equal(store.partySummary(partyId).conflicts.length, 0);
 });

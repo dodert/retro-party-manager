@@ -67,7 +67,8 @@ export function createStore(db) {
 
   const RESULT_SELECT = `
     SELECT r.*, m.number AS match_number, p.name AS player_name, g.name AS game_name,
-           g.type AS game_type, g.party_id
+           g.type AS game_type, g.party_id,
+           (SELECT changed_by FROM result_changes c WHERE c.result_id = r.id ORDER BY c.id DESC LIMIT 1) AS last_changed_by
     FROM results r
     JOIN players p ON p.id = r.player_id
     JOIN games g ON g.id = r.game_id
@@ -110,9 +111,11 @@ export function createStore(db) {
     return photos;
   });
 
+  // Includes the replaced photos that the change history keeps.
   const photosWhere = (condition, id) =>
-    all(`SELECT r.photo FROM results r JOIN games g ON g.id = r.game_id
-         WHERE r.photo IS NOT NULL AND ${condition}`, id).map((r) => r.photo);
+    ['SELECT r.photo FROM results r', 'SELECT c.old_photo FROM result_changes c JOIN results r ON r.id = c.result_id']
+      .flatMap((select) => db.prepare(`${select} JOIN games g ON g.id = r.game_id WHERE ${condition}`).pluck().all(id))
+      .filter(Boolean);
 
   // Players
 
@@ -284,21 +287,34 @@ export function createStore(db) {
     ).lastInsertRowid);
   });
 
-  const correctResult = tx((id, { value, match }) => {
+  /** Changes a result and records the change. `changedBy` is 'player' or 'admin'. */
+  const correctResult = tx((id, { value, match, photo = null }, changedBy) => {
     const result = getResult(id);
     const game = getGame(result.game_id);
     const parsed = parseValue(game, value);
     const keepsMatch = game.type === 'points' || Number(match) === result.match_id;
     const matchId = keepsMatch ? result.match_id : resolveMatch(game, match, result.player_id);
-    run('UPDATE results SET value = ?, match_id = ?, corrected_at = ? WHERE id = ?', parsed, matchId, now(), id);
+    if (parsed === result.value && matchId === result.match_id && !photo) return;
+
+    const time = now();
+    run('UPDATE results SET value = ?, match_id = ?, photo = ?, corrected_at = ? WHERE id = ?',
+      parsed, matchId, photo ?? result.photo, time, id);
+    run(`INSERT INTO result_changes (result_id, changed_by, old_value, new_value, old_match_number, new_match_number,
+           photo_changed, old_photo, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    id, changedBy, result.value, parsed, result.match_number, getResult(id).match_number,
+    photo ? 1 : 0, photo ? result.photo : null, time);
     deleteEmptyMatches();
   });
 
+  const listChanges = (resultId) =>
+    all('SELECT * FROM result_changes WHERE result_id = ? ORDER BY id DESC', resultId);
+  const getChange = (id) => must(get('SELECT * FROM result_changes WHERE id = ?', id));
+
   const deleteResult = tx((id) => {
-    const { photo } = getResult(id);
+    const photos = photosWhere('r.id = ?', id);
     run('DELETE FROM results WHERE id = ?', id);
     deleteEmptyMatches();
-    return photo ? [photo] : [];
+    return photos;
   });
 
   const deleteEmptyMatches = () =>
@@ -326,7 +342,7 @@ export function createStore(db) {
     regenerateAccess, deletePlayer,
     listGames, getGame, createGame, updateGame, deleteGame,
     addTestData,
-    getResult, listMatches, positionLimit, addResult, correctResult, deleteResult,
+    getResult, listMatches, positionLimit, addResult, correctResult, listChanges, getChange, deleteResult,
     partySummary,
   };
 }

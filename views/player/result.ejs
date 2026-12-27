@@ -1,0 +1,20 @@
+<%- include('top', { section: 'games' }) %>
+<h1><%= t('Edit result') %></h1>
+<p class="subtitle"><%= game.name %></p>
+<% if (party.is_open) { %>
+  <form class="panel" method="post" action="/results/<%= result.id %>" enctype="multipart/form-data">
+    <%- include('../partials/value-fields', { game, limit, matches, playerId: me.id, result }) %>
+    <% if (result.photo) { %>
+      <a href="/photos/<%= result.id %>"><img class="photo" src="/photos/<%= result.id %>" alt="<%= t('Photo by {name}', { name: me.name }) %>"></a>
+    <% } %>
+    <label>
+      <%= result.photo ? t('Replace the photo (optional)') : t('Proof photo (optional)') %>
+      <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-preview="<%= t('Photo preview') %>">
+    </label>
+    <button class="primary"><%= t('Save changes') %></button>
+    <p class="hint"><%= t('Every change is recorded, and the party organiser can see it.') %></p>
+  </form>
+<% } %>
+<%- include('../partials/changes', { changes, result }) %>
+<p><a href="/games/<%= game.id %>"><%= t('Back to the game') %></a></p>
+<%- include('bottom') %>
