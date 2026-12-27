@@ -1,4 +1,4 @@
-<%# game (null = nuevo) %>
+<%# game (null = new) %>
 <label>Nombre<input name="name" value="<%= game ? game.name : '' %>" required maxlength="60"></label>
 <label>Consola o sistema (opcional)<input name="platform" value="<%= game ? game.platform : '' %>" maxlength="60"></label>
 <fieldset data-game-type>
@@ -6,4 +6,4 @@
   <label class="choice"><input type="radio" name="type" value="points" required <%= !game || game.type === 'points' ? 'checked' : '' %>><span><strong>Por puntos</strong><small>Gana la puntuación más alta.</small></span></label>
   <label class="choice"><input type="radio" name="type" value="position" required <%= game?.type === 'position' ? 'checked' : '' %>><span><strong>Por posición</strong><small>1 contra 1 o todos contra todos. Se apunta el puesto.</small></span></label>
 </fieldset>
-<label data-position-only>Jugadores por partida (vacío = todos los de la party)<input type="number" name="maxPlayers" min="2" max="99" value="<%= game?.max_players ?? '' %>"></label>
+<label data-position-only>Jugadores por partida (vacío = todos los de la party, 2 = 1 contra 1)<input type="number" name="maxPlayers" min="2" max="99" value="<%= game?.max_players ?? '' %>"></label>

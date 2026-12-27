@@ -6,7 +6,7 @@
     <thead>
       <tr>
         <th scope="col">Pos.</th><th scope="col">Jugador</th>
-        <th scope="col" class="num"><%= game.type === 'points' ? 'Récord' : 'Mejor puesto' %></th>
+        <th scope="col" class="num"><%= game.type === 'points' ? 'Récord' : rows[0].wins === null ? 'Mejor puesto' : 'Victorias' %></th>
       </tr>
     </thead>
     <tbody>
@@ -17,7 +17,7 @@
             <%= row.player.name %>
             <small><%= row.attempts %> <%= row.attempts === 1 ? 'intento' : 'intentos' %>, +<%= number(row.points) %> al general</small>
           </td>
-          <td class="num"><%= game.type === 'points' ? number(row.best) : `${row.best}.º` %></td>
+          <td class="num"><%= game.type === 'points' ? number(row.best) : row.wins ?? `${row.best}.º` %></td>
         </tr>
       <% }) %>
     </tbody>

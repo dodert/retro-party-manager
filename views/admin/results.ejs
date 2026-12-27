@@ -3,22 +3,22 @@
 <h1>Resultados</h1>
 <% const conflictIds = new Set(conflicts.flatMap((c) => c.results.map((r) => r.id))); %>
 <% if (!games.length || !players.length) { %>
-  <p class="empty">Añade <a href="/admin/parties/<%= party.id %>/juegos">juegos</a> y <a href="/admin/parties/<%= party.id %>/participantes">participantes</a> para empezar.</p>
+  <p class="empty">Añade <a href="/admin/parties/<%= party.id %>/games">juegos</a> y <a href="/admin/parties/<%= party.id %>/players">participantes</a> para empezar.</p>
 <% } %>
 <% games.forEach((game) => { const rows = results.filter((r) => r.game_id === game.id); %>
   <section>
     <div class="section-head">
       <h2><%= game.name %></h2>
-      <a class="button small" href="/admin/juegos/<%= game.id %>/resultados">Añadir resultado</a>
+      <a class="button small" href="/admin/games/<%= game.id %>/results">Añadir resultado</a>
     </div>
     <% if (!rows.length) { %><p class="empty">Sin resultados.</p><% } else { %>
       <ul class="results">
         <% rows.forEach((r) => { %>
           <li class="<%= conflictIds.has(r.id) ? 'in-conflict' : '' %>">
-            <% if (r.photo) { %><a class="thumb" href="/fotos/<%= r.id %>"><img src="/fotos/<%= r.id %>" alt="Foto de <%= r.player_name %>" loading="lazy"></a><% } else { %><span class="thumb">Sin foto</span><% } %>
+            <% if (r.photo) { %><a class="thumb" href="/photos/<%= r.id %>"><img src="/photos/<%= r.id %>" alt="Foto de <%= r.player_name %>" loading="lazy"></a><% } else { %><span class="thumb">Sin foto</span><% } %>
             <span class="who"><%= r.player_name %><small><%= r.match_number ? `Partida ${r.match_number}, ` : '' %><%= dateTime(r.created_at) %><%= r.corrected_at ? ' (corregido)' : '' %></small></span>
             <strong><%= resultValue(game.type, r.value) %></strong>
-            <a class="button small" href="/admin/resultados/<%= r.id %>">Corregir</a>
+            <a class="button small" href="/admin/results/<%= r.id %>">Corregir</a>
           </li>
         <% }) %>
       </ul>

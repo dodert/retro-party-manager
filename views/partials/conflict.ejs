@@ -9,7 +9,7 @@
   <% if (isAdminArea) { %>
     <p class="actions">
       <% conflict.results.forEach((r) => { %>
-        <a class="button small" href="/admin/resultados/<%= r.id %>">Corregir a <%= r.player_name %></a>
+        <a class="button small" href="/admin/results/<%= r.id %>">Corregir a <%= r.player_name %></a>
       <% }) %>
     </p>
   <% } else { %>

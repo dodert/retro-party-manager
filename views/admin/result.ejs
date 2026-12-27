@@ -2,9 +2,9 @@
 <h1><%= title %></h1>
 <p class="subtitle"><%= result ? `${result.player_name}, ` : '' %><%= game.name %></p>
 <% if (!players.length) { %>
-  <p class="empty">Antes tienes que <a href="/admin/parties/<%= party.id %>/participantes">añadir participantes</a>.</p>
+  <p class="empty">Antes tienes que <a href="/admin/parties/<%= party.id %>/players">añadir participantes</a>.</p>
 <% } else { %>
-  <form class="panel" method="post" action="<%= result ? `/admin/resultados/${result.id}` : `/admin/juegos/${game.id}/resultados` %>">
+  <form class="panel" method="post" action="<%= result ? `/admin/results/${result.id}` : `/admin/games/${game.id}/results` %>">
     <% if (!result) { %>
       <label>Participante
         <select name="playerId" required>
@@ -18,8 +18,8 @@
   </form>
 <% } %>
 <% if (result) { %>
-  <% if (result.photo) { %><a href="/fotos/<%= result.id %>"><img class="photo" src="/fotos/<%= result.id %>" alt="Foto de prueba de <%= result.player_name %>"></a><% } %>
-  <form method="post" action="/admin/resultados/<%= result.id %>/borrar" data-confirm="¿Borrar este resultado y su foto? No se puede deshacer.">
+  <% if (result.photo) { %><a href="/photos/<%= result.id %>"><img class="photo" src="/photos/<%= result.id %>" alt="Foto de prueba de <%= result.player_name %>"></a><% } %>
+  <form method="post" action="/admin/results/<%= result.id %>/delete" data-confirm="¿Borrar este resultado y su foto? No se puede deshacer.">
     <button class="danger">Borrar resultado</button>
   </form>
 <% } %>

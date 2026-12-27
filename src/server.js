@@ -5,14 +5,14 @@ let config;
 try {
   config = loadConfig();
 } catch (err) {
-  console.error(`Configuración incorrecta: ${err.message}`);
+  console.error(`Invalid configuration: ${err.message}`);
   process.exit(1);
 }
 
 const { app, db } = createApp(config);
 const server = app.listen(config.port, (err) => {
   if (err) throw err;
-  console.log(`Retro Party Manager escuchando en el puerto ${config.port}`);
+  console.log(`Retro Party Manager listening on port ${config.port}`);
 });
 
 for (const signal of ['SIGTERM', 'SIGINT']) {

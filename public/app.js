@@ -1,4 +1,4 @@
-// Pequeñas mejoras; la web funciona también sin JavaScript, salvo copiar y las confirmaciones.
+// Small enhancements. Without JavaScript the site still works, except copying and confirmations.
 
 document.addEventListener('submit', (event) => {
   const form = event.target;

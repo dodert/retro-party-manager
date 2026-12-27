@@ -8,7 +8,7 @@
     <% if (locals.party) { const base = `/admin/parties/${party.id}`; %>
       <p class="party-name"><%= party.name %><%= party.is_open ? '' : ' (cerrada)' %></p>
       <nav class="tabs">
-        <% [['results', '', 'Resultados'], ['players', '/participantes', 'Participantes'], ['games', '/juegos', 'Juegos'], ['ranking', '/ranking', 'Ranking'], ['settings', '/ajustes', 'Ajustes']].forEach(([id, path, label]) => { %>
+        <% [['results', '', 'Resultados'], ['players', '/players', 'Participantes'], ['games', '/games', 'Juegos'], ['ranking', '/ranking', 'Ranking'], ['settings', '/settings', 'Ajustes']].forEach(([id, path, label]) => { %>
           <a href="<%= base + path %>" <%- tab === id ? 'aria-current="page"' : '' %>><%= label %></a>
         <% }) %>
       </nav>

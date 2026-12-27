@@ -12,7 +12,7 @@
 <ul class="game-list">
   <% gameRankings.forEach(({ game, rows }) => { const mine = rows.find((row) => row.player.id === me.id); %>
     <li>
-      <a href="/juegos/<%= game.id %>">
+      <a href="/games/<%= game.id %>">
         <span class="game-name"><%= game.name %>
           <small><%= [game.type === 'points' ? 'Por puntos' : 'Por posición', game.platform].filter(Boolean).join(', ') %></small>
         </span>
