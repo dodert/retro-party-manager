@@ -7,14 +7,14 @@ export function adminRoutes({ config, store, sessions, photos }) {
   const router = Router();
   const limiter = createFailureLimiter({ max: 10, windowMs: 15 * 60 * 1000 });
 
-  const done = (req, res, message, to) => {
-    setFlash(req, res, 'ok', message);
+  const done = (req, res, to, message, params) => {
+    setFlash(req, res, 'ok', res.locals.t(message, params));
     res.redirect(303, to);
   };
 
   router.get('/login', (req, res) => {
     if (sessions.isAdmin(req)) return res.redirect('/admin');
-    res.render('admin/login', { title: 'Admin' });
+    res.render('admin/login', { title: res.locals.t('Admin') });
   });
 
   router.post('/login', (req, res) => {
@@ -23,7 +23,7 @@ export function adminRoutes({ config, store, sessions, photos }) {
     const passwordOk = safeEqual(req.body?.password, config.adminPassword);
     if (!userOk || !passwordOk) {
       limiter.fail(req.ip);
-      throw new UserError('Usuario o contraseña incorrectos.');
+      throw new UserError('Wrong user name or password.');
     }
     sessions.startAdmin(req, res);
     res.redirect(303, '/admin');
@@ -39,13 +39,13 @@ export function adminRoutes({ config, store, sessions, photos }) {
   // Parties
 
   router.get('/', (req, res) => {
-    res.render('admin/parties', { title: 'Parties', parties: store.listParties() });
+    res.render('admin/parties', { title: res.locals.t('Parties'), parties: store.listParties() });
   });
 
   router.post('/parties', (req, res) => {
     const { name, date, copyFrom, copyPlayers, copyGames } = req.body ?? {};
     const id = store.createParty({ name, date, copyFrom, copyPlayers, copyGames });
-    done(req, res, 'Party creada.', `/admin/parties/${id}/games`);
+    done(req, res, `/admin/parties/${id}/games`, 'Party created.');
   });
 
   router.param('partyId', (req, res, next, id) => {
@@ -55,26 +55,26 @@ export function adminRoutes({ config, store, sessions, photos }) {
 
   const partyPage = (view, title, extra = () => ({})) => (req, res) => {
     const { party } = res.locals;
-    res.render(`admin/${view}`, { title: `${title} · ${party.name}`, tab: view, ...store.partySummary(party.id), ...extra(req) });
+    res.render(`admin/${view}`, { title: `${res.locals.t(title)} · ${party.name}`, tab: view, ...store.partySummary(party.id), ...extra(req) });
   };
 
-  router.get('/parties/:partyId', partyPage('results', 'Resultados'));
-  router.get('/parties/:partyId/games', partyPage('games', 'Juegos'));
+  router.get('/parties/:partyId', partyPage('results', 'Results'));
+  router.get('/parties/:partyId/games', partyPage('games', 'Games'));
   router.get('/parties/:partyId/ranking', partyPage('ranking', 'Ranking'));
-  router.get('/parties/:partyId/settings', partyPage('settings', 'Ajustes'));
-  router.get('/parties/:partyId/players', partyPage('players', 'Participantes', (req) => ({
+  router.get('/parties/:partyId/settings', partyPage('settings', 'Settings'));
+  router.get('/parties/:partyId/players', partyPage('players', 'Players', (req) => ({
     baseUrl: config.baseUrl ?? `${req.protocol}://${req.get('host')}`,
   })));
 
   router.post('/parties/:partyId/settings', (req, res) => {
     const { party } = res.locals;
     store.updateParty(party.id, { name: req.body?.name, date: req.body?.date, isOpen: req.body?.isOpen });
-    done(req, res, 'Cambios guardados.', `/admin/parties/${party.id}/settings`);
+    done(req, res, `/admin/parties/${party.id}/settings`, 'Changes saved.');
   });
 
   router.post('/parties/:partyId/delete', async (req, res) => {
     await photos.remove(store.deleteParty(res.locals.party.id));
-    done(req, res, 'Party borrada.', '/admin');
+    done(req, res, '/admin', 'Party deleted.');
   });
 
   // Players
@@ -82,8 +82,8 @@ export function adminRoutes({ config, store, sessions, photos }) {
   router.post('/parties/:partyId/players', (req, res) => {
     const { party } = res.locals;
     const count = store.addPlayers(party.id, req.body?.names);
-    done(req, res, count === 1 ? 'Participante añadido.' : `${count} participantes añadidos.`,
-      `/admin/parties/${party.id}/players`);
+    done(req, res, `/admin/parties/${party.id}/players`,
+      count === 1 ? 'Player added.' : '{count} players added.', { count });
   });
 
   const playersPage = (player) => `/admin/parties/${player.party_id}/players`;
@@ -91,19 +91,20 @@ export function adminRoutes({ config, store, sessions, photos }) {
   router.post('/players/:id', (req, res) => {
     const player = store.getPlayer(req.params.id);
     store.renamePlayer(player.id, req.body?.name);
-    done(req, res, 'Nombre cambiado.', playersPage(player));
+    done(req, res, playersPage(player), 'Name changed.');
   });
 
   router.post('/players/:id/regenerate', (req, res) => {
     const player = store.getPlayer(req.params.id);
     store.regenerateAccess(player.id);
-    done(req, res, `Nuevo enlace y código para ${player.name}. Los anteriores ya no funcionan.`, playersPage(player));
+    done(req, res, playersPage(player),
+      'New link and code for {name}. The old ones no longer work.', { name: player.name });
   });
 
   router.post('/players/:id/delete', async (req, res) => {
     const player = store.getPlayer(req.params.id);
     await photos.remove(store.deletePlayer(player.id));
-    done(req, res, 'Participante borrado.', playersPage(player));
+    done(req, res, playersPage(player), 'Player deleted.');
   });
 
   // Games
@@ -112,26 +113,26 @@ export function adminRoutes({ config, store, sessions, photos }) {
 
   router.post('/parties/:partyId/games', (req, res) => {
     store.createGame(res.locals.party.id, req.body ?? {});
-    done(req, res, 'Juego añadido.', gamesPage(res.locals.party.id));
+    done(req, res, gamesPage(res.locals.party.id), 'Game added.');
   });
 
   router.post('/games/:id', (req, res) => {
     const game = store.getGame(req.params.id);
     store.updateGame(game.id, req.body ?? {});
-    done(req, res, 'Juego guardado.', gamesPage(game.party_id));
+    done(req, res, gamesPage(game.party_id), 'Game saved.');
   });
 
   router.post('/games/:id/delete', async (req, res) => {
     const game = store.getGame(req.params.id);
     await photos.remove(store.deleteGame(game.id));
-    done(req, res, 'Juego borrado.', gamesPage(game.party_id));
+    done(req, res, gamesPage(game.party_id), 'Game deleted.');
   });
 
   // Results
 
   const resultForm = (res, game, result) =>
     res.render('admin/result', {
-      title: result ? 'Corregir resultado' : 'Añadir resultado',
+      title: res.locals.t(result ? 'Correct result' : 'Add result'),
       tab: 'results',
       party: store.getParty(game.party_id),
       players: store.listPlayers(game.party_id),
@@ -146,9 +147,9 @@ export function adminRoutes({ config, store, sessions, photos }) {
   router.post('/games/:id/results', (req, res) => {
     const game = store.getGame(req.params.id);
     const { playerId, value, match } = req.body ?? {};
-    if (!playerId) throw new UserError('Elige un participante.');
+    if (!playerId) throw new UserError('Choose a player.');
     store.addResult({ game, player: store.getPlayer(playerId), value, match });
-    done(req, res, 'Resultado añadido.', `/admin/parties/${game.party_id}`);
+    done(req, res, `/admin/parties/${game.party_id}`, 'Result added.');
   });
 
   router.get('/results/:id', (req, res) => {
@@ -159,13 +160,13 @@ export function adminRoutes({ config, store, sessions, photos }) {
   router.post('/results/:id', (req, res) => {
     const result = store.getResult(req.params.id);
     store.correctResult(result.id, { value: req.body?.value, match: req.body?.match });
-    done(req, res, 'Resultado corregido.', `/admin/parties/${result.party_id}`);
+    done(req, res, `/admin/parties/${result.party_id}`, 'Result corrected.');
   });
 
   router.post('/results/:id/delete', async (req, res) => {
     const result = store.getResult(req.params.id);
     await photos.remove(store.deleteResult(result.id));
-    done(req, res, 'Resultado borrado.', `/admin/parties/${result.party_id}`);
+    done(req, res, `/admin/parties/${result.party_id}`, 'Result deleted.');
   });
 
   router.use((req, res, next) => next(notFound()));

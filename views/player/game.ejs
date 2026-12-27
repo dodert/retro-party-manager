@@ -1,33 +1,33 @@
 <%- include('top', { section: 'games' }) %>
 <h1><%= game.name %></h1>
-<p class="subtitle"><%= [game.platform, game.type === 'points' ? 'Gana la puntuación más alta' : game.max_players === 2 ? 'Gana quien más partidas gane' : 'Cuenta tu mejor puesto'].filter(Boolean).join('. ') %>.</p>
+<p class="subtitle"><%= [game.platform, game.type === 'points' ? t('The highest score wins') : game.max_players === 2 ? t('Whoever wins most matches wins') : t('Your best position counts')].filter(Boolean).join('. ') %>.</p>
 <% conflicts.forEach((conflict) => { %><%- include('../partials/conflict', { conflict, isAdminArea: false }) %><% }) %>
 <% if (party.is_open) { %>
   <form class="panel" method="post" action="/games/<%= game.id %>/results" enctype="multipart/form-data">
-    <h2>Apuntar resultado</h2>
+    <h2><%= t('Record a result') %></h2>
     <%- include('../partials/value-fields', { game, limit, matches, playerId: me.id, result: null }) %>
     <label>
-      Foto de prueba (opcional)
-      <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-preview>
+      <%= t('Proof photo (optional)') %>
+      <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-preview="<%= t('Photo preview') %>">
     </label>
-    <button class="primary">Apuntar</button>
+    <button class="primary"><%= t('Record') %></button>
   </form>
 <% } %>
 <section>
-  <h2>Ranking del juego</h2>
+  <h2><%= t('Game ranking') %></h2>
   <%- include('../partials/game-table', { game, rows: ranking.rows, meId: me.id }) %>
 </section>
 <section>
-  <h2>Tus intentos</h2>
+  <h2><%= t('Your attempts') %></h2>
   <% if (!myResults.length) { %>
-    <p class="empty">Aún no has apuntado ninguno.</p>
+    <p class="empty"><%= t('You have not recorded any yet.') %></p>
   <% } else { %>
     <ul class="attempts">
       <% myResults.forEach((r) => { %>
         <li>
           <strong><%= resultValue(game.type, r.value) %></strong>
-          <span><%= r.match_number ? `Partida ${r.match_number}, ` : '' %><%= dateTime(r.created_at) %><%= r.corrected_at ? ' (corregido)' : '' %></span>
-          <% if (r.photo) { %><a href="/photos/<%= r.id %>">Ver foto</a><% } %>
+          <span><% if (r.match_number) { %><%= t('Match {number}', { number: r.match_number }) %>, <% } %><%= dateTime(r.created_at) %><% if (r.corrected_at) { %> (<%= t('corrected') %>)<% } %></span>
+          <% if (r.photo) { %><a href="/photos/<%= r.id %>"><%= t('View photo') %></a><% } %>
         </li>
       <% }) %>
     </ul>

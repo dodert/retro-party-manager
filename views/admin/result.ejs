@@ -2,25 +2,25 @@
 <h1><%= title %></h1>
 <p class="subtitle"><%= result ? `${result.player_name}, ` : '' %><%= game.name %></p>
 <% if (!players.length) { %>
-  <p class="empty">Antes tienes que <a href="/admin/parties/<%= party.id %>/players">añadir participantes</a>.</p>
+  <p class="empty"><%= t('Add players first.') %></p>
 <% } else { %>
   <form class="panel" method="post" action="<%= result ? `/admin/results/${result.id}` : `/admin/games/${game.id}/results` %>">
     <% if (!result) { %>
-      <label>Participante
+      <label><%= t('Player') %>
         <select name="playerId" required>
-          <option value="">Elige</option>
+          <option value=""><%= t('Choose') %></option>
           <% players.forEach((p) => { %><option value="<%= p.id %>"><%= p.name %></option><% }) %>
         </select>
       </label>
     <% } %>
     <%- include('../partials/value-fields', { game, limit, matches, playerId: result ? result.player_id : null, result }) %>
-    <button class="primary"><%= result ? 'Guardar corrección' : 'Añadir resultado' %></button>
+    <button class="primary"><%= result ? t('Save correction') : t('Add result') %></button>
   </form>
 <% } %>
 <% if (result) { %>
-  <% if (result.photo) { %><a href="/photos/<%= result.id %>"><img class="photo" src="/photos/<%= result.id %>" alt="Foto de prueba de <%= result.player_name %>"></a><% } %>
-  <form method="post" action="/admin/results/<%= result.id %>/delete" data-confirm="¿Borrar este resultado y su foto? No se puede deshacer.">
-    <button class="danger">Borrar resultado</button>
+  <% if (result.photo) { %><a href="/photos/<%= result.id %>"><img class="photo" src="/photos/<%= result.id %>" alt="<%= t('Photo by {name}', { name: result.player_name }) %>"></a><% } %>
+  <form method="post" action="/admin/results/<%= result.id %>/delete" data-confirm="<%= t('Delete this result and its photo? This cannot be undone.') %>">
+    <button class="danger"><%= t('Delete result') %></button>
   </form>
 <% } %>
 <%- include('bottom') %>

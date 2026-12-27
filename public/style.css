@@ -165,3 +165,6 @@ button:disabled { opacity: .6; cursor: default; }
   .hud strong { font-size: 1.5rem; }
   h1 { font-size: 1.5rem; }
 }
+
+.footer-actions { display: flex; align-items: center; }
+.language { display: inline-block; }

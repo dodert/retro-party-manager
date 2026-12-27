@@ -5,13 +5,14 @@
     <%- include('../partials/flash') %>
     <form method="post" action="/enter">
       <label>
-        Tu código
+        <%= t('Your code') %>
         <input class="code-input" name="code" required autocomplete="off" autocapitalize="characters"
           spellcheck="false" maxlength="12" placeholder="ABCD-2345">
       </label>
-      <button class="primary">Entrar</button>
+      <button class="primary"><%= t('Enter') %></button>
     </form>
-    <p class="hint">Te lo envía quien organiza la party. Con tu enlace personal entras directamente.</p>
+    <p class="hint"><%= t('The party organiser sends it to you. Your personal link takes you straight in.') %></p>
+    <%- include('../partials/language') %>
   </main>
 </body>
 </html>

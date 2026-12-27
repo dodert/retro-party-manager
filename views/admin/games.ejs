@@ -1,27 +1,27 @@
 <%- include('top') %>
-<h1>Juegos</h1>
-<% if (!games.length) { %><p class="empty">Todavía no hay juegos.</p><% } %>
+<h1><%= t('Games') %></h1>
+<% if (!games.length) { %><p class="empty"><%= t('There are no games yet.') %></p><% } %>
 <ul class="cards">
   <% games.forEach((game) => { %>
     <li class="panel">
       <h2><%= game.name %></h2>
-      <p class="subtitle"><%= [game.type === 'points' ? 'Por puntos' : `Por posición${game.max_players ? `, ${game.max_players} por partida` : ''}`, game.platform].filter(Boolean).join(', ') %></p>
+      <p class="subtitle"><%= [game.type === 'points' ? t('By points') : t('By position'), game.max_players && t('{count} per match', { count: game.max_players }), game.platform].filter(Boolean).join(', ') %></p>
       <details>
-        <summary>Editar o borrar</summary>
+        <summary><%= t('Edit or delete') %></summary>
         <form method="post" action="/admin/games/<%= game.id %>">
           <%- include('game-fields', { game }) %>
-          <button class="small">Guardar</button>
+          <button class="small"><%= t('Save') %></button>
         </form>
-        <form method="post" action="/admin/games/<%= game.id %>/delete" data-confirm="¿Borrar <%= game.name %> con todos sus resultados y fotos? No se puede deshacer.">
-          <button class="small danger">Borrar juego</button>
+        <form method="post" action="/admin/games/<%= game.id %>/delete" data-confirm="<%= t('Delete {name} with all its results and photos? This cannot be undone.', { name: game.name }) %>">
+          <button class="small danger"><%= t('Delete game') %></button>
         </form>
       </details>
     </li>
   <% }) %>
 </ul>
 <form class="panel" method="post" action="/admin/parties/<%= party.id %>/games">
-  <h2>Añadir juego</h2>
+  <h2><%= t('Add game') %></h2>
   <%- include('game-fields', { game: null }) %>
-  <button class="primary">Añadir juego</button>
+  <button class="primary"><%= t('Add game') %></button>
 </form>
 <%- include('bottom') %>

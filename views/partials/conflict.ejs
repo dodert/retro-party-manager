@@ -1,18 +1,20 @@
 <%# conflict, isAdminArea %>
 <div class="conflict" role="alert">
-  <h3>Puesto repetido</h3>
+  <h3><%= t('Repeated position') %></h3>
   <p>
-    <strong><%= conflict.gameName %>, partida <%= conflict.matchNumber %>:</strong>
-    <%= new Intl.ListFormat('es').format(conflict.results.map((r) => r.player_name)) %>
-    han apuntado el <%= conflict.position %>.º puesto.
+    <strong><%= t('{game}, match {number}:', { game: conflict.gameName, number: conflict.matchNumber }) %></strong>
+    <%= t('{players} have recorded {position} place.', {
+      players: list(conflict.results.map((r) => r.player_name)),
+      position: ordinal(conflict.position),
+    }) %>
   </p>
   <% if (isAdminArea) { %>
     <p class="actions">
       <% conflict.results.forEach((r) => { %>
-        <a class="button small" href="/admin/results/<%= r.id %>">Corregir a <%= r.player_name %></a>
+        <a class="button small" href="/admin/results/<%= r.id %>"><%= t('Correct {name}', { name: r.player_name }) %></a>
       <% }) %>
     </p>
   <% } else { %>
-    <p>Aclaradlo entre vosotros y avisad a quien organiza la party para que lo corrija.</p>
+    <p><%= t('Agree on the result and ask the party organiser to correct it.') %></p>
   <% } %>
 </div>

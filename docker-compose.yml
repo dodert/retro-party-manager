@@ -11,6 +11,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is missing in .env}
       BASE_URL: ${BASE_URL:?BASE_URL is missing in .env}
       TRUST_PROXY: ${TRUST_PROXY:-1}
+      DEFAULT_LANG: ${DEFAULT_LANG:-es}
       TZ: ${TZ:-Europe/Madrid}
     volumes:
       - ./data:/data

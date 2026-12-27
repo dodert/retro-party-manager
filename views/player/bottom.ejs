@@ -1,7 +1,10 @@
   </main>
   <footer>
-    <span>Juegas como <strong><%= me.name %></strong></span>
-    <form method="post" action="/logout"><button class="link">Salir</button></form>
+    <span><%= t('Playing as') %> <strong><%= me.name %></strong></span>
+    <div class="footer-actions">
+      <%- include('../partials/language') %>
+      <form method="post" action="/logout"><button class="link"><%= t('Log out') %></button></form>
+    </div>
   </footer>
 </body>
 </html>

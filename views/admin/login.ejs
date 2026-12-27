@@ -1,13 +1,14 @@
 <%- include('../partials/head') %>
 <body class="centered">
   <main class="narrow">
-    <h1>Admin</h1>
+    <h1><%= t('Admin') %></h1>
     <%- include('../partials/flash') %>
     <form method="post" action="/admin/login">
-      <label>Usuario<input name="user" required autocomplete="username" autocapitalize="none"></label>
-      <label>Contraseña<input type="password" name="password" required autocomplete="current-password"></label>
-      <button class="primary">Entrar</button>
+      <label><%= t('User name') %><input name="user" required autocomplete="username" autocapitalize="none"></label>
+      <label><%= t('Password') %><input type="password" name="password" required autocomplete="current-password"></label>
+      <button class="primary"><%= t('Enter') %></button>
     </form>
+    <%- include('../partials/language') %>
   </main>
 </body>
 </html>

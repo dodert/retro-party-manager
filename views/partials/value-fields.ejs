@@ -1,13 +1,13 @@
 <%# game, limit, matches, playerId (null = not chosen yet), result (null = new) %>
 <% if (game.type === 'points') { %>
   <label>
-    Puntuación
+    <%= t('Score') %>
     <input class="score-input" name="value" inputmode="numeric" autocomplete="off" required
       placeholder="15000" value="<%= result ? result.value : '' %>">
   </label>
 <% } else { %>
   <fieldset>
-    <legend>Partida</legend>
+    <legend><%= t('Match') %></legend>
     <% matches.forEach((m) => {
       const isCurrent = result?.match_id === m.id;
       const alreadyIn = playerId !== null && m.entries.some((r) => r.player_id === playerId);
@@ -15,21 +15,21 @@
       <label class="choice">
         <input type="radio" name="match" value="<%= m.id %>" required <%= isCurrent ? 'checked' : '' %> <%= disabled ? 'disabled' : '' %>>
         <span>
-          <strong>Partida <%= m.number %></strong><%= disabled ? (alreadyIn ? ' (ya apuntada)' : ' (completa)') : '' %>
-          <small><%= m.entries.map((r) => `${r.player_name} ${r.value}.º`).join(', ') %></small>
+          <strong><%= t('Match {number}', { number: m.number }) %></strong><% if (disabled) { %> (<%= alreadyIn ? t('already recorded') : t('full') %>)<% } %>
+          <small><%= m.entries.map((r) => `${r.player_name} ${ordinal(r.value)}`).join(', ') %></small>
         </span>
       </label>
     <% }) %>
     <label class="choice">
       <input type="radio" name="match" value="new" required <%= matches.length ? '' : 'checked' %>>
-      <span><strong>Partida nueva</strong><small>Elígela solo si nadie la ha apuntado aún.</small></span>
+      <span><strong><%= t('New match') %></strong><small><%= t('Choose it only if nobody has recorded it yet.') %></small></span>
     </label>
   </fieldset>
   <fieldset>
-    <legend>Puesto</legend>
+    <legend><%= t('Position') %></legend>
     <div class="positions">
       <% for (let n = 1; n <= Math.max(limit, result?.value ?? 0); n++) { %>
-        <label><input type="radio" name="value" value="<%= n %>" required <%= result?.value === n ? 'checked' : '' %>><span><%= n %>.º</span></label>
+        <label><input type="radio" name="value" value="<%= n %>" required <%= result?.value === n ? 'checked' : '' %>><span><%= ordinal(n) %></span></label>
       <% } %>
     </div>
   </fieldset>

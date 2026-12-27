@@ -1,6 +1,6 @@
 # Retro Party Manager
 
-A mobile-first web app to record scores and see rankings at retro gaming parties. The user interface is in Spanish.
+A mobile-first web app to record scores and see rankings at retro gaming parties. The interface is in Spanish by default and can be switched to English.
 
 - **Admin** (`/admin`, with user name and password): creates parties, players and games, hands out access links and corrects results.
 - **Players**: enter with a personal link or a code, with no password. They record results, with an optional photo, and see the rankings.
@@ -24,6 +24,7 @@ With Docker Compose: copy `.env.example` to `.env`, fill it in and run `docker c
 | `ADMIN_PASSWORD` | Yes | Admin password, 10 characters or more. Restarting with a new one closes the admin sessions. |
 | `BASE_URL` | Recommended | Public address used in the links. Without it, the links use the address you open the admin with. |
 | `TRUST_PROXY` | No (1) | Number of reverse proxies in front. Set it to 0 if there are none. |
+| `DEFAULT_LANG` | No (`es`) | Language of the interface until each person chooses another: `es` or `en`. |
 | `TZ` | No | Time zone for dates. Unraid sets it by itself. |
 | `PUID`, `PGID` | No (99, 100) | Owner of the data. |
 
@@ -48,3 +49,5 @@ cp .env.example .env   # fill in ADMIN_PASSWORD and set TRUST_PROXY=0
 npm run dev
 npm test
 ```
+
+The texts in the code are in English and their Spanish translation is in [`locales/es.json`](locales/es.json). A test checks that none is missing.

@@ -1,6 +1,9 @@
 import path from 'node:path';
+import { LANGUAGES } from './i18n.js';
 
 const MIN_PASSWORD_LENGTH = 10;
+
+const LANGUAGE_CODES = Object.keys(LANGUAGES);
 
 export function loadConfig(env = process.env) {
   const adminUser = env.ADMIN_USER?.trim();
@@ -24,11 +27,17 @@ export function loadConfig(env = process.env) {
     throw new Error('TRUST_PROXY must be an integer greater than or equal to 0.');
   }
 
+  const defaultLang = env.DEFAULT_LANG?.trim() || 'es';
+  if (!LANGUAGE_CODES.includes(defaultLang)) {
+    throw new Error(`DEFAULT_LANG must be one of: ${LANGUAGE_CODES.join(', ')}.`);
+  }
+
   return {
     adminUser,
     adminPassword,
     baseUrl,
     trustProxy,
+    defaultLang,
     dataDir: path.resolve(env.DATA_DIR || './data'),
     port: Number(env.PORT || 3000),
   };

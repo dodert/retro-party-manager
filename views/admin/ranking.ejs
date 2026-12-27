@@ -1,5 +1,5 @@
 <%- include('top') %>
 <% conflicts.forEach((conflict) => { %><%- include('../partials/conflict', { conflict, isAdminArea: true }) %><% }) %>
-<h1>Ranking</h1>
+<h1><%= t('Ranking') %></h1>
 <%- include('../partials/ranking', { overall, gameRankings, meId: null }) %>
 <%- include('bottom') %>

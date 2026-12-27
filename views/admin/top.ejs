@@ -1,14 +1,17 @@
 <%- include('../partials/head') %>
 <body>
   <header class="topbar">
-    <a class="brand" href="/admin">Admin</a>
-    <form method="post" action="/admin/logout"><button class="link">Salir</button></form>
+    <a class="brand" href="/admin"><%= t('Admin') %></a>
+    <div class="footer-actions">
+      <%- include('../partials/language') %>
+      <form method="post" action="/admin/logout"><button class="link"><%= t('Log out') %></button></form>
+    </div>
   </header>
   <main class="wide">
     <% if (locals.party) { const base = `/admin/parties/${party.id}`; %>
-      <p class="party-name"><%= party.name %><%= party.is_open ? '' : ' (cerrada)' %></p>
+      <p class="party-name"><%= party.name %><% if (!party.is_open) { %> (<%= t('closed') %>)<% } %></p>
       <nav class="tabs">
-        <% [['results', '', 'Resultados'], ['players', '/players', 'Participantes'], ['games', '/games', 'Juegos'], ['ranking', '/ranking', 'Ranking'], ['settings', '/settings', 'Ajustes']].forEach(([id, path, label]) => { %>
+        <% [['results', '', t('Results')], ['players', '/players', t('Players')], ['games', '/games', t('Games')], ['ranking', '/ranking', t('Ranking')], ['settings', '/settings', t('Settings')]].forEach(([id, path, label]) => { %>
           <a href="<%= base + path %>" <%- tab === id ? 'aria-current="page"' : '' %>><%= label %></a>
         <% }) %>
       </nav>

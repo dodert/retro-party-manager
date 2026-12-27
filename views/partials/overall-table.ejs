@@ -1,11 +1,11 @@
 <%# overall, gameCount, meId %>
 <table class="scores">
-  <thead><tr><th scope="col">Pos.</th><th scope="col">Jugador</th><th scope="col" class="num">Puntos</th></tr></thead>
+  <thead><tr><th scope="col"><%= t('Rank') %></th><th scope="col"><%= t('Player') %></th><th scope="col" class="num"><%= t('Points') %></th></tr></thead>
   <tbody>
     <% overall.forEach((row) => { %>
       <tr class="rank-<%= Math.min(row.rank, 6) %><%= row.player.id === meId ? ' is-me' : '' %>">
-        <td class="pos"><%= row.rank %>.º</td>
-        <td class="who"><%= row.player.name %><small><%= row.played %> de <%= gameCount %> juegos</small></td>
+        <td class="pos"><%= ordinal(row.rank) %></td>
+        <td class="who"><%= row.player.name %><small><%= t('{played} of {total} games', { played: row.played, total: gameCount }) %></small></td>
         <td class="num"><%= number(row.total) %></td>
       </tr>
     <% }) %>

@@ -1,9 +1,10 @@
 import path from 'node:path';
 import express from 'express';
-import { createSessions, rejectCrossSite } from './auth.js';
+import { cookieOptions, createSessions, readCookie, rejectCrossSite } from './auth.js';
 import { openDb } from './db.js';
 import { UserError, notFound } from './errors.js';
 import { setFlash, takeFlash } from './flash.js';
+import { LANGUAGES, translators } from './i18n.js';
 import { createPhotos } from './photos.js';
 import { adminRoutes } from './routes/admin.js';
 import { playerRoutes } from './routes/player.js';
@@ -17,17 +18,10 @@ const CSP = [
   "form-action 'self'", "base-uri 'none'", "frame-ancestors 'none'",
 ].join('; ');
 
-const numberFormat = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1, useGrouping: 'always' });
-const dateTimeFormat = new Intl.DateTimeFormat('es-ES', { dateStyle: 'short', timeStyle: 'short' });
-const dateFormat = new Intl.DateTimeFormat('es-ES', { dateStyle: 'long', timeZone: 'UTC' });
+const LANG_COOKIE = 'lang';
+const LANG_MAX_AGE = 365 * 24 * 60 * 60 * 1000;
 
-const helpers = {
-  number: (n) => numberFormat.format(n),
-  dateTime: (iso) => dateTimeFormat.format(new Date(iso)),
-  date: (iso) => dateFormat.format(new Date(iso)),
-  code: (code) => `${code.slice(0, 4)}-${code.slice(4)}`,
-  resultValue: (type, value) => (type === 'points' ? `${numberFormat.format(value)} pts` : `${value}.º`),
-};
+const formatCode = (code) => `${code.slice(0, 4)}-${code.slice(4)}`;
 
 export function createApp(config) {
   const db = openDb(config.dataDir);
@@ -43,7 +37,7 @@ export function createApp(config) {
   app.set('trust proxy', config.trustProxy);
   app.set('view engine', 'ejs');
   app.set('views', path.join(ROOT, 'views'));
-  Object.assign(app.locals, helpers);
+  Object.assign(app.locals, { code: formatCode, languages: LANGUAGES });
 
   app.use((req, res, next) => {
     res.set({
@@ -61,12 +55,25 @@ export function createApp(config) {
   app.use(express.static(path.join(ROOT, 'public'), { maxAge: '1h' }));
   app.use('/fonts', express.static(FONTS, { maxAge: '30d', index: false }));
 
+  app.use((req, res, next) => {
+    const chosen = readCookie(req, LANG_COOKIE);
+    Object.assign(res.locals, translators[Object.hasOwn(translators, chosen) ? chosen : config.defaultLang]);
+    next();
+  });
   app.use(rejectCrossSite);
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (req.method === 'GET') res.locals.flash = takeFlash(req, res);
     next();
+  });
+
+  app.post('/language', (req, res) => {
+    const lang = req.body?.lang;
+    if (Object.hasOwn(translators, lang)) {
+      res.cookie(LANG_COOKIE, lang, { ...cookieOptions(req), maxAge: LANG_MAX_AGE });
+    }
+    res.redirect(303, refererPath(req) ?? '/');
   });
 
   app.use('/admin', adminRoutes(context));
@@ -80,13 +87,15 @@ export function createApp(config) {
     const status = known ? err.status : err.status >= 400 && err.status < 500 ? err.status : 500;
     if (status === 500) console.error(err);
 
+    const { t } = res.locals;
     // A mistake in a form goes back to the form it came from.
     const back = req.method === 'POST' && known && status === 400 && refererPath(req);
     if (back) {
-      setFlash(req, res, 'error', err.message);
+      setFlash(req, res, 'error', t(err.message, err.params));
       return res.redirect(303, back);
     }
-    const message = known ? err.message : status === 500 ? 'Algo ha fallado. Vuelve a intentarlo.' : 'Petición no válida.';
+    const message = known ? t(err.message, err.params)
+      : status === 500 ? t('Something went wrong. Try again.') : t('Invalid request.');
     res.status(status).render('error', { title: 'Error', message, isAdminArea: req.originalUrl.startsWith('/admin') });
   });
 

@@ -204,10 +204,10 @@ test('a match rejects repeated players, too many players and impossible position
   const add = (player, value, match) => store.addResult({ game: smash, player, value, match });
   add(ana, '1', 'new');
   const [match] = store.listMatches(smash);
-  assert.throws(() => add(ana, '2', match.id), /Ya hay un puesto/);
-  assert.throws(() => add(beto, '3', match.id), /entre 1 y 2/);
+  assert.throws(() => add(ana, '2', match.id), /already has a position/);
+  assert.throws(() => add(beto, '3', match.id), /position between/);
   add(beto, '2', match.id);
-  assert.throws(() => add(store.listPlayers(partyId)[2], '1', match.id), /completa/);
+  assert.throws(() => add(store.listPlayers(partyId)[2], '1', match.id), /already full/);
 });
 
 test('moving a result to another match deletes the one left empty', () => {
@@ -242,4 +242,14 @@ test('names are escaped', async () => {
   store.addPlayers(partyId, '<script>x</script>');
   const page = await (await playerBrowser(ana)).get('/ranking');
   assert.doesNotMatch(page.text, /<script>x/);
+});
+
+test('the interface is in Spanish by default and each person can switch it', async () => {
+  const b = await playerBrowser(ana);
+  assert.match((await b.get('/party')).text, /<html lang="es">[^]*Elige juego/);
+  assert.equal((await b.post('/language', { lang: 'en' }, { from: '/ranking' })).location, '/ranking');
+  assert.match((await b.get('/party')).text, /<html lang="en">[^]*Choose a game/);
+  await b.post('/language', { lang: 'constructor' });
+  assert.equal((await b.get('/party')).status, 200);
+  assert.throws(() => loadConfig({ ...env, DEFAULT_LANG: 'xx' }), /DEFAULT_LANG/);
 });

@@ -9,7 +9,7 @@ export function playerRoutes({ store, sessions, photos }) {
 
   router.get('/', (req, res) => {
     if (sessions.playerId(req)) return res.redirect('/party');
-    res.render('player/enter', { title: 'Entrar' });
+    res.render('player/enter', { title: res.locals.t('Enter') });
   });
 
   router.post('/enter', (req, res) => {
@@ -17,7 +17,7 @@ export function playerRoutes({ store, sessions, photos }) {
     const player = store.findPlayerByCode(req.body?.code);
     if (!player) {
       limiter.fail(req.ip);
-      throw new UserError('Ese código no existe. Revísalo o pide uno nuevo a quien organiza la party.');
+      throw new UserError('That code does not exist. Check it or ask the party organiser for a new one.');
     }
     sessions.startPlayer(req, res, player.id);
     res.redirect(303, '/party');
@@ -26,7 +26,7 @@ export function playerRoutes({ store, sessions, photos }) {
   router.get('/u/:token', (req, res) => {
     const player = store.findPlayerByToken(req.params.token);
     if (!player) {
-      throw new UserError('Este enlace ya no funciona. Pide uno nuevo a quien organiza la party.', 404);
+      throw new UserError('This link no longer works. Ask the party organiser for a new one.', { status: 404 });
     }
     sessions.startPlayer(req, res, player.id);
     res.redirect('/party');
@@ -64,7 +64,7 @@ export function playerRoutes({ store, sessions, photos }) {
   });
 
   router.get('/ranking', requirePlayer, (req, res) => {
-    res.render('player/ranking', { title: 'Ranking', ...store.partySummary(res.locals.party.id) });
+    res.render('player/ranking', { title: res.locals.t('Ranking'), ...store.partySummary(res.locals.party.id) });
   });
 
   const loadGame = (req, res, next) => {
@@ -89,7 +89,7 @@ export function playerRoutes({ store, sessions, photos }) {
 
   router.post('/games/:id/results', requirePlayer, loadGame, photos.upload, async (req, res) => {
     const { me, party, game } = res.locals;
-    if (!party.is_open) throw new UserError('La party está cerrada y ya no admite resultados.');
+    if (!party.is_open) throw new UserError('The party is closed and no longer takes results.');
     const photo = await photos.save(req.file);
     try {
       store.addResult({ game, player: me, value: req.body?.value, match: req.body?.match, photo });
@@ -97,7 +97,7 @@ export function playerRoutes({ store, sessions, photos }) {
       if (photo) await photos.remove([photo]);
       throw err;
     }
-    setFlash(req, res, 'ok', '¡Resultado apuntado!');
+    setFlash(req, res, 'ok', res.locals.t('Result recorded!'));
     res.redirect(303, `/games/${game.id}`);
   });
 

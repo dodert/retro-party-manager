@@ -1,10 +1,10 @@
 <%# overall, gameRankings, meId %>
-<h2>General</h2>
+<h2><%= t('Overall') %></h2>
 <% if (!overall.length) { %>
-  <p class="empty">Todavía no hay participantes.</p>
+  <p class="empty"><%= t('There are no players yet.') %></p>
 <% } else { %>
   <%- include('overall-table', { overall, gameCount: gameRankings.length, meId }) %>
-  <p class="hint">Cada juego reparte hasta 100 puntos según el puesto. No jugar suma 0.</p>
+  <p class="hint"><%= t('Each game gives up to 100 points depending on the rank. Not playing gives 0.') %></p>
 <% } %>
 <% gameRankings.forEach(({ game, rows }) => { %>
   <section>
