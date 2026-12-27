@@ -165,7 +165,7 @@ export function createStore(db) {
     if (type === 'position' && String(maxPlayers ?? '').trim()) {
       max = Number(maxPlayers);
       if (!Number.isInteger(max) || max < 2 || max > 99) {
-        throw new UserError('Players per match must be a number between 2 and 99.');
+        throw new UserError('Positions per match must be a number between 2 and 99.');
       }
     }
     return {

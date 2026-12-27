@@ -35,7 +35,7 @@ Everything is in the data folder: `party.db*` and `photos/`. Stop the container 
 ## How rankings work
 
 - **By points:** the highest score of each player counts.
-- **By position:** the best position of each player across all their matches counts. In games with 2 players per match (one against one), the number of wins breaks ties.
+- **By position:** the best position of each player across all their matches counts. Each game sets how many positions a match has; if left empty, there are as many as players in the party. In games with 2 positions per match (one against one), the number of wins breaks ties.
 - **Overall:** each game adds `100 × (players − rank + 1) / players`. Not playing adds 0 and tied players get the same. The formula is `overallPoints`, in [`src/ranking.js`](src/ranking.js).
 - **Conflict:** two players with the same position in the same match. They and the admin see it until it is corrected.
 

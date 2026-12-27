@@ -59,7 +59,7 @@ export function adminRoutes({ config, store, sessions, photos }) {
   };
 
   router.get('/parties/:partyId', partyPage('results', 'Results'));
-  router.get('/parties/:partyId/games', partyPage('games', 'Games'));
+  router.get('/parties/:partyId/games', partyPage('games', 'Games', () => ({ positionLimit: store.positionLimit })));
   router.get('/parties/:partyId/ranking', partyPage('ranking', 'Ranking'));
   router.get('/parties/:partyId/settings', partyPage('settings', 'Settings'));
   router.get('/parties/:partyId/players', partyPage('players', 'Players', (req) => ({

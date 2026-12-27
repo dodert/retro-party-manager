@@ -253,3 +253,18 @@ test('the interface is in Spanish by default and each person can switch it', asy
   assert.equal((await b.get('/party')).status, 200);
   assert.throws(() => loadConfig({ ...env, DEFAULT_LANG: 'xx' }), /DEFAULT_LANG/);
 });
+
+test('each position game sets its own number of positions', async () => {
+  const admin = await adminBrowser();
+  const page = `/admin/parties/${partyId}/games`;
+  const fields = { name: 'Smash Bros', type: 'position' };
+  await admin.post(`/admin/games/${smash.id}`, { ...fields, maxPlayers: '' }, { from: page });
+  assert.match((await admin.get(page)).text, /3 puestos por partida/);
+  await admin.post(`/admin/games/${smash.id}`, { ...fields, maxPlayers: '8' }, { from: page });
+  assert.match((await admin.get(page)).text, /8 puestos por partida/);
+
+  const b = await playerBrowser(ana);
+  assert.match((await b.get(`/games/${smash.id}`)).text, /name="value" value="8"/);
+  await b.post(`/games/${smash.id}/results`, form({ value: '8', match: 'new' }));
+  assert.equal(store.partySummary(partyId).results[0].value, 8);
+});

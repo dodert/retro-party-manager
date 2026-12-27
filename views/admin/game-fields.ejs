@@ -6,4 +6,8 @@
   <label class="choice"><input type="radio" name="type" value="points" required <%= !game || game.type === 'points' ? 'checked' : '' %>><span><strong><%= t('By points') %></strong><small><%= t('The highest score wins.') %></small></span></label>
   <label class="choice"><input type="radio" name="type" value="position" required <%= game?.type === 'position' ? 'checked' : '' %>><span><strong><%= t('By position') %></strong><small><%= t('One on one or free for all. Players record their position.') %></small></span></label>
 </fieldset>
-<label data-position-only><%= t('Players per match (empty = everyone in the party, 2 = one on one)') %><input type="number" name="maxPlayers" min="2" max="99" value="<%= game?.max_players ?? '' %>"></label>
+<label data-position-only>
+  <%= t('Positions per match') %>
+  <small><%= t('How many positions can be recorded, for example 8 in Smash Bros or 2 for one on one. If empty, as many as players in the party.') %></small>
+  <input type="number" name="maxPlayers" min="2" max="99" value="<%= game?.max_players ?? '' %>">
+</label>
