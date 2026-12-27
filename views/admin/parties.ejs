@@ -1,0 +1,28 @@
+<%- include('top') %>
+<h1>Parties</h1>
+<% if (!parties.length) { %><p class="empty">Crea la primera party para empezar.</p><% } %>
+<ul class="game-list">
+  <% parties.forEach((p) => { %>
+    <li><a href="/admin/parties/<%= p.id %>">
+      <span class="game-name"><%= p.name %><small><%= [p.event_date && date(p.event_date), `${p.player_count} participantes`, `${p.game_count} juegos`].filter(Boolean).join(', ') %></small></span>
+      <span class="game-mine"><small><%= p.is_open ? 'Abierta' : 'Cerrada' %></small></span>
+    </a></li>
+  <% }) %>
+</ul>
+<form class="panel" method="post" action="/admin/parties">
+  <h2>Nueva party</h2>
+  <label>Nombre<input name="name" required maxlength="60"></label>
+  <label>Fecha (opcional)<input type="date" name="date"></label>
+  <% if (parties.length) { %>
+    <label>Copiar de otra party
+      <select name="copyFrom">
+        <option value="">No copiar nada</option>
+        <% parties.forEach((p) => { %><option value="<%= p.id %>"><%= p.name %></option><% }) %>
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" name="copyGames" value="1" checked> Copiar los juegos</label>
+    <label class="check"><input type="checkbox" name="copyPlayers" value="1" checked> Copiar los participantes, con enlaces y códigos nuevos</label>
+  <% } %>
+  <button class="primary">Crear party</button>
+</form>
+<%- include('bottom') %>

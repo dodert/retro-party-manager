@@ -1,0 +1,299 @@
+import crypto from 'node:crypto';
+import { UserError, notFound } from './errors.js';
+import { findConflicts, rankGame, rankOverall } from './ranking.js';
+
+// No 0/O/Q, 1/I/L or U: easy to read aloud and to type on a phone.
+const CODE_ALPHABET = '23456789ABCDEFGHJKMNPRSTVWXYZ';
+const CODE_LENGTH = 8;
+const MAX_NAME_LENGTH = 60;
+const MAX_POINTS = 1e15;
+
+const now = () => new Date().toISOString();
+const newToken = () => crypto.randomBytes(18).toString('base64url');
+const newCode = () =>
+  Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)]).join('');
+
+export const normalizeCode = (input) => String(input ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+function cleanName(input, label) {
+  const name = String(input ?? '').trim().replace(/\s+/g, ' ');
+  if (!name) throw new UserError(`Escribe ${label}.`);
+  if (name.length > MAX_NAME_LENGTH) {
+    throw new UserError(`Usa como máximo ${MAX_NAME_LENGTH} caracteres para ${label}.`);
+  }
+  return name;
+}
+
+function cleanDate(input) {
+  const date = String(input ?? '').trim();
+  if (!date) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) {
+    throw new UserError('La fecha no es válida.');
+  }
+  return date;
+}
+
+/** Accepts plain digits or thousands separators: 15000, 15.000, 15 000. */
+export function parsePoints(input) {
+  const text = String(input ?? '').trim();
+  if (!/^(\d+|\d{1,3}([., ]\d{3})+)$/.test(text)) {
+    throw new UserError('Escribe la puntuación solo con números, por ejemplo 15000.');
+  }
+  const value = Number(text.replace(/\D/g, ''));
+  if (value > MAX_POINTS) throw new UserError('La puntuación es demasiado grande.');
+  return value;
+}
+
+function onUniqueError(message, fn) {
+  try {
+    return fn();
+  } catch (err) {
+    if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') throw new UserError(message);
+    throw err;
+  }
+}
+
+export function createStore(db) {
+  const get = (sql, ...args) => db.prepare(sql).get(...args);
+  const all = (sql, ...args) => db.prepare(sql).all(...args);
+  const run = (sql, ...args) => db.prepare(sql).run(...args);
+  const tx = (fn) => (...args) => db.transaction(fn).immediate(...args);
+  const must = (row) => {
+    if (!row) throw notFound();
+    return row;
+  };
+
+  const RESULT_SELECT = `
+    SELECT r.*, m.number AS match_number, p.name AS player_name, g.name AS game_name,
+           g.type AS game_type, g.party_id
+    FROM results r
+    JOIN players p ON p.id = r.player_id
+    JOIN games g ON g.id = r.game_id
+    LEFT JOIN matches m ON m.id = r.match_id`;
+
+  // Parties
+
+  const listParties = () =>
+    all(`SELECT p.*,
+           (SELECT COUNT(*) FROM players WHERE party_id = p.id) AS player_count,
+           (SELECT COUNT(*) FROM games WHERE party_id = p.id) AS game_count
+         FROM parties p ORDER BY COALESCE(event_date, created_at) DESC, id DESC`);
+  const getParty = (id) => must(get('SELECT * FROM parties WHERE id = ?', id));
+
+  const createParty = tx(({ name, date, copyFrom, copyPlayers, copyGames }) => {
+    const { lastInsertRowid: partyId } = run(
+      'INSERT INTO parties (name, event_date, created_at) VALUES (?, ?, ?)',
+      cleanName(name, 'el nombre de la party'), cleanDate(date), now(),
+    );
+    if (copyFrom) {
+      const source = getParty(copyFrom);
+      if (copyPlayers) listPlayers(source.id).forEach((p) => insertPlayer(partyId, p.name));
+      if (copyGames) {
+        run(`INSERT INTO games (party_id, name, platform, type, max_players, created_at)
+             SELECT ?, name, platform, type, max_players, ? FROM games WHERE party_id = ? ORDER BY id`,
+        partyId, now(), source.id);
+      }
+    }
+    return Number(partyId);
+  });
+
+  const updateParty = (id, { name, date, isOpen }) =>
+    run('UPDATE parties SET name = ?, event_date = ?, is_open = ? WHERE id = ?',
+      cleanName(name, 'el nombre de la party'), cleanDate(date), isOpen ? 1 : 0, id);
+
+  // Deletions return the photo files that are no longer referenced.
+  const deleteParty = tx((id) => {
+    const photos = photosWhere('g.party_id = ?', id);
+    run('DELETE FROM parties WHERE id = ?', id);
+    return photos;
+  });
+
+  const photosWhere = (condition, id) =>
+    all(`SELECT r.photo FROM results r JOIN games g ON g.id = r.game_id
+         WHERE r.photo IS NOT NULL AND ${condition}`, id).map((r) => r.photo);
+
+  // Players
+
+  const listPlayers = (partyId) =>
+    all('SELECT * FROM players WHERE party_id = ? ORDER BY name', partyId);
+  const getPlayer = (id) => must(get('SELECT * FROM players WHERE id = ?', id));
+  const findPlayerByToken = (token) => get('SELECT * FROM players WHERE token = ?', token);
+  const findPlayerByCode = (code) => get('SELECT * FROM players WHERE code = ?', normalizeCode(code));
+
+  const insertPlayer = (partyId, name) =>
+    run('INSERT INTO players (party_id, name, code, token, created_at) VALUES (?, ?, ?, ?, ?)',
+      partyId, name, newCode(), newToken(), now());
+
+  const addPlayers = tx((partyId, text) => {
+    const names = String(text ?? '').split(/\r?\n/).filter((line) => line.trim())
+      .map((line) => cleanName(line, 'el nombre'));
+    if (!names.length) throw new UserError('Escribe al menos un nombre.');
+    for (const name of names) {
+      onUniqueError(`Ya hay un participante llamado ${name}. No se ha añadido ninguno.`, () =>
+        insertPlayer(partyId, name));
+    }
+    return names.length;
+  });
+
+  const renamePlayer = (id, input) => {
+    const name = cleanName(input, 'el nombre');
+    onUniqueError(`Ya hay un participante llamado ${name}.`, () =>
+      run('UPDATE players SET name = ? WHERE id = ?', name, id));
+  };
+
+  /** New link and code. The old ones stop working and open sessions are closed. */
+  const regenerateAccess = tx((id) => {
+    run('UPDATE players SET code = ?, token = ? WHERE id = ?', newCode(), newToken(), id);
+    run('DELETE FROM sessions WHERE player_id = ?', id);
+  });
+
+  const deletePlayer = tx((id) => {
+    const photos = photosWhere('r.player_id = ?', id);
+    run('DELETE FROM players WHERE id = ?', id);
+    deleteEmptyMatches();
+    return photos;
+  });
+
+  // Games
+
+  const listGames = (partyId) => all('SELECT * FROM games WHERE party_id = ? ORDER BY name', partyId);
+  const getGame = (id) => must(get('SELECT * FROM games WHERE id = ?', id));
+
+  function cleanGame({ name, platform, type, maxPlayers }) {
+    if (!['points', 'position'].includes(type)) throw new UserError('Elige el tipo de juego.');
+    let max = null;
+    if (type === 'position' && String(maxPlayers ?? '').trim()) {
+      max = Number(maxPlayers);
+      if (!Number.isInteger(max) || max < 2 || max > 99) {
+        throw new UserError('Los jugadores por partida deben ser un número entre 2 y 99.');
+      }
+    }
+    return {
+      name: cleanName(name, 'el nombre del juego'),
+      platform: String(platform ?? '').trim().slice(0, MAX_NAME_LENGTH),
+      type,
+      max,
+    };
+  }
+
+  const createGame = (partyId, input) => {
+    const g = cleanGame(input);
+    onUniqueError(`Ya hay un juego llamado ${g.name}.`, () =>
+      run('INSERT INTO games (party_id, name, platform, type, max_players, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        partyId, g.name, g.platform, g.type, g.max, now()));
+  };
+
+  const updateGame = tx((id, input) => {
+    const g = cleanGame(input);
+    if (g.type !== getGame(id).type && get('SELECT 1 FROM results WHERE game_id = ?', id)) {
+      throw new UserError('No se puede cambiar el tipo de un juego que ya tiene resultados.');
+    }
+    onUniqueError(`Ya hay un juego llamado ${g.name}.`, () =>
+      run('UPDATE games SET name = ?, platform = ?, type = ?, max_players = ? WHERE id = ?',
+        g.name, g.platform, g.type, g.max, id));
+  });
+
+  const deleteGame = tx((id) => {
+    const photos = photosWhere('g.id = ?', id);
+    run('DELETE FROM games WHERE id = ?', id);
+    return photos;
+  });
+
+  // Results
+
+  const listResults = (partyId) =>
+    all(`${RESULT_SELECT} WHERE g.party_id = ? ORDER BY r.created_at DESC, r.id DESC`, partyId);
+  const getResult = (id) => must(get(`${RESULT_SELECT} WHERE r.id = ?`, id));
+
+  const positionLimit = (game) =>
+    game.max_players ?? Math.max(2, get('SELECT COUNT(*) AS n FROM players WHERE party_id = ?', game.party_id).n);
+
+  /** Matches of a game, newest first, with who has already noted a position. */
+  function listMatches(game) {
+    const results = all(`${RESULT_SELECT} WHERE r.game_id = ? ORDER BY r.value, p.name`, game.id);
+    return all('SELECT * FROM matches WHERE game_id = ? ORDER BY number DESC', game.id).map((match) => {
+      const entries = results.filter((r) => r.match_id === match.id);
+      return { ...match, entries, isFull: entries.length >= positionLimit(game) };
+    });
+  }
+
+  function parseValue(game, input) {
+    if (game.type === 'points') return parsePoints(input);
+    const value = Number(input);
+    const limit = positionLimit(game);
+    if (!Number.isInteger(value) || value < 1 || value > limit) {
+      throw new UserError(`Elige un puesto entre 1 y ${limit}.`);
+    }
+    return value;
+  }
+
+  function resolveMatch(game, choice, playerId) {
+    if (game.type === 'points') return null;
+    if (choice === 'new') {
+      const { next } = get('SELECT COALESCE(MAX(number), 0) + 1 AS next FROM matches WHERE game_id = ?', game.id);
+      return Number(run('INSERT INTO matches (game_id, number) VALUES (?, ?)', game.id, next).lastInsertRowid);
+    }
+    const match = listMatches(game).find((m) => m.id === Number(choice));
+    if (!match) throw new UserError('Elige la partida.');
+    if (match.entries.some((r) => r.player_id === playerId)) {
+      throw new UserError(`Ya hay un puesto apuntado para este jugador en la partida ${match.number}.`);
+    }
+    if (match.isFull) throw new UserError(`La partida ${match.number} ya está completa.`);
+    return match.id;
+  }
+
+  const addResult = tx(({ game, player, value, match, photo = null }) => {
+    if (player.party_id !== game.party_id) throw notFound();
+    const parsed = parseValue(game, value);
+    const matchId = resolveMatch(game, match, player.id);
+    return Number(run(
+      'INSERT INTO results (game_id, player_id, match_id, value, photo, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      game.id, player.id, matchId, parsed, photo, now(),
+    ).lastInsertRowid);
+  });
+
+  const correctResult = tx((id, { value, match }) => {
+    const result = getResult(id);
+    const game = getGame(result.game_id);
+    const parsed = parseValue(game, value);
+    const keepsMatch = game.type === 'points' || Number(match) === result.match_id;
+    const matchId = keepsMatch ? result.match_id : resolveMatch(game, match, result.player_id);
+    run('UPDATE results SET value = ?, match_id = ?, corrected_at = ? WHERE id = ?', parsed, matchId, now(), id);
+    deleteEmptyMatches();
+  });
+
+  const deleteResult = tx((id) => {
+    const { photo } = getResult(id);
+    run('DELETE FROM results WHERE id = ?', id);
+    deleteEmptyMatches();
+    return photo ? [photo] : [];
+  });
+
+  const deleteEmptyMatches = () =>
+    run('DELETE FROM matches WHERE id NOT IN (SELECT match_id FROM results WHERE match_id IS NOT NULL)');
+
+  /** Everything needed to show the state of a party: rankings and conflicts. */
+  function partySummary(partyId) {
+    const players = listPlayers(partyId);
+    const games = listGames(partyId);
+    const results = listResults(partyId);
+    const gameRankings = games.map((game) => ({ game, rows: rankGame(game, players, results) }));
+    return {
+      players,
+      games,
+      results,
+      gameRankings,
+      overall: rankOverall(players, gameRankings.map((g) => g.rows)),
+      conflicts: findConflicts(results),
+    };
+  }
+
+  return {
+    listParties, getParty, createParty, updateParty, deleteParty,
+    listPlayers, getPlayer, findPlayerByToken, findPlayerByCode, addPlayers, renamePlayer,
+    regenerateAccess, deletePlayer,
+    listGames, getGame, createGame, updateGame, deleteGame,
+    getResult, listMatches, positionLimit, addResult, correctResult, deleteResult,
+    partySummary,
+  };
+}

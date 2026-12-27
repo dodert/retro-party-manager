@@ -1,0 +1,18 @@
+<%# conflict, isAdminArea %>
+<div class="conflict" role="alert">
+  <h3>Puesto repetido</h3>
+  <p>
+    <strong><%= conflict.gameName %>, partida <%= conflict.matchNumber %>:</strong>
+    <%= new Intl.ListFormat('es').format(conflict.results.map((r) => r.player_name)) %>
+    han apuntado el <%= conflict.position %>.º puesto.
+  </p>
+  <% if (isAdminArea) { %>
+    <p class="actions">
+      <% conflict.results.forEach((r) => { %>
+        <a class="button small" href="/admin/resultados/<%= r.id %>">Corregir a <%= r.player_name %></a>
+      <% }) %>
+    </p>
+  <% } else { %>
+    <p>Aclaradlo entre vosotros y avisad a quien organiza la party para que lo corrija.</p>
+  <% } %>
+</div>

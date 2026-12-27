@@ -1,0 +1,36 @@
+<%- include('top', { section: 'games' }) %>
+<h1><%= game.name %></h1>
+<p class="subtitle"><%= [game.platform, game.type === 'points' ? 'Gana la puntuación más alta' : 'Cuenta tu mejor puesto'].filter(Boolean).join('. ') %>.</p>
+<% conflicts.forEach((conflict) => { %><%- include('../partials/conflict', { conflict, isAdminArea: false }) %><% }) %>
+<% if (party.is_open) { %>
+  <form class="panel" method="post" action="/juegos/<%= game.id %>/resultados" enctype="multipart/form-data">
+    <h2>Apuntar resultado</h2>
+    <%- include('../partials/value-fields', { game, limit, matches, playerId: me.id, result: null }) %>
+    <label>
+      Foto de prueba (opcional)
+      <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-preview>
+    </label>
+    <button class="primary">Apuntar</button>
+  </form>
+<% } %>
+<section>
+  <h2>Ranking del juego</h2>
+  <%- include('../partials/game-table', { game, rows: ranking.rows, meId: me.id }) %>
+</section>
+<section>
+  <h2>Tus intentos</h2>
+  <% if (!myResults.length) { %>
+    <p class="empty">Aún no has apuntado ninguno.</p>
+  <% } else { %>
+    <ul class="attempts">
+      <% myResults.forEach((r) => { %>
+        <li>
+          <strong><%= resultValue(game.type, r.value) %></strong>
+          <span><%= r.match_number ? `Partida ${r.match_number}, ` : '' %><%= dateTime(r.created_at) %><%= r.corrected_at ? ' (corregido)' : '' %></span>
+          <% if (r.photo) { %><a href="/fotos/<%= r.id %>">Ver foto</a><% } %>
+        </li>
+      <% }) %>
+    </ul>
+  <% } %>
+</section>
+<%- include('bottom') %>

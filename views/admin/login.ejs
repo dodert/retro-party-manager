@@ -1,0 +1,13 @@
+<%- include('../partials/head') %>
+<body class="centered">
+  <main class="narrow">
+    <h1>Admin</h1>
+    <%- include('../partials/flash') %>
+    <form method="post" action="/admin/login">
+      <label>Usuario<input name="user" required autocomplete="username" autocapitalize="none"></label>
+      <label>Contraseña<input type="password" name="password" required autocomplete="current-password"></label>
+      <button class="primary">Entrar</button>
+    </form>
+  </main>
+</body>
+</html>

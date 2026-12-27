@@ -1,0 +1,26 @@
+<%- include('top') %>
+<h1><%= title %></h1>
+<p class="subtitle"><%= result ? `${result.player_name}, ` : '' %><%= game.name %></p>
+<% if (!players.length) { %>
+  <p class="empty">Antes tienes que <a href="/admin/parties/<%= party.id %>/participantes">añadir participantes</a>.</p>
+<% } else { %>
+  <form class="panel" method="post" action="<%= result ? `/admin/resultados/${result.id}` : `/admin/juegos/${game.id}/resultados` %>">
+    <% if (!result) { %>
+      <label>Participante
+        <select name="playerId" required>
+          <option value="">Elige</option>
+          <% players.forEach((p) => { %><option value="<%= p.id %>"><%= p.name %></option><% }) %>
+        </select>
+      </label>
+    <% } %>
+    <%- include('../partials/value-fields', { game, limit, matches, playerId: result ? result.player_id : null, result }) %>
+    <button class="primary"><%= result ? 'Guardar corrección' : 'Añadir resultado' %></button>
+  </form>
+<% } %>
+<% if (result) { %>
+  <% if (result.photo) { %><a href="/fotos/<%= result.id %>"><img class="photo" src="/fotos/<%= result.id %>" alt="Foto de prueba de <%= result.player_name %>"></a><% } %>
+  <form method="post" action="/admin/resultados/<%= result.id %>/borrar" data-confirm="¿Borrar este resultado y su foto? No se puede deshacer.">
+    <button class="danger">Borrar resultado</button>
+  </form>
+<% } %>
+<%- include('bottom') %>

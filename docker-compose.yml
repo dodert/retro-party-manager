@@ -1,0 +1,16 @@
+services:
+  retro-party:
+    image: ghcr.io/dodert/retro-party-manager:latest
+    build: .
+    container_name: retro-party-manager
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      ADMIN_USER: ${ADMIN_USER:?Falta ADMIN_USER en .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Falta ADMIN_PASSWORD en .env}
+      BASE_URL: ${BASE_URL:?Falta BASE_URL en .env}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      TZ: ${TZ:-Europe/Madrid}
+    volumes:
+      - ./data:/data

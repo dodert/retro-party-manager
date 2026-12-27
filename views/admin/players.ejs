@@ -1,0 +1,36 @@
+<%- include('top') %>
+<h1>Participantes</h1>
+<% if (!players.length) { %><p class="empty">Todavía no hay participantes.</p><% } %>
+<ul class="cards">
+  <% players.forEach((p) => {
+    const link = `${baseUrl}/u/${p.token}`;
+    const message = `¡Hola, ${p.name}! Este es tu acceso a ${party.name}: ${link}\nSi te pide un código, usa ${code(p.code)}`; %>
+    <li class="panel">
+      <div class="section-head"><h2><%= p.name %></h2><span class="code"><%= code(p.code) %></span></div>
+      <label>Enlace personal<input readonly value="<%= link %>" data-select></label>
+      <p class="actions">
+        <button type="button" class="small" data-copy="<%= message %>">Copiar mensaje</button>
+        <a class="button small" href="https://wa.me/?text=<%= encodeURIComponent(message) %>" target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a>
+      </p>
+      <details>
+        <summary>Más opciones</summary>
+        <form method="post" action="/admin/participantes/<%= p.id %>">
+          <label>Nombre<input name="name" value="<%= p.name %>" required maxlength="60"></label>
+          <button class="small">Cambiar nombre</button>
+        </form>
+        <form method="post" action="/admin/participantes/<%= p.id %>/regenerar" data-confirm="El enlace y el código actuales de <%= p.name %> dejarán de funcionar. ¿Generar otros?">
+          <button class="small">Generar enlace y código nuevos</button>
+        </form>
+        <form method="post" action="/admin/participantes/<%= p.id %>/borrar" data-confirm="¿Borrar a <%= p.name %> con todos sus resultados y fotos? No se puede deshacer.">
+          <button class="small danger">Borrar participante</button>
+        </form>
+      </details>
+    </li>
+  <% }) %>
+</ul>
+<form class="panel" method="post" action="/admin/parties/<%= party.id %>/participantes">
+  <h2>Añadir participantes</h2>
+  <label>Un nombre por línea<textarea name="names" rows="5" required></textarea></label>
+  <button class="primary">Añadir</button>
+</form>
+<%- include('bottom') %>

@@ -1,0 +1,28 @@
+<%- include('top', { section: 'games' }) %>
+<div class="hud">
+  <div><span>Tú</span><strong><%= number(myOverall.total) %></strong></div>
+  <div><span>Puesto</span><strong><%= myOverall.played ? `${myOverall.rank}.º` : '-' %></strong></div>
+  <div><span>Líder</span><strong><%= number(overall[0].total) %></strong></div>
+</div>
+<% myConflicts.forEach((conflict) => { %><%- include('../partials/conflict', { conflict, isAdminArea: false }) %><% }) %>
+<h1>Elige juego</h1>
+<% if (!games.length) { %>
+  <p class="empty">Todavía no hay juegos. Vuelve a mirar cuando empiece la party.</p>
+<% } %>
+<ul class="game-list">
+  <% gameRankings.forEach(({ game, rows }) => { const mine = rows.find((row) => row.player.id === me.id); %>
+    <li>
+      <a href="/juegos/<%= game.id %>">
+        <span class="game-name"><%= game.name %>
+          <small><%= [game.type === 'points' ? 'Por puntos' : 'Por posición', game.platform].filter(Boolean).join(', ') %></small>
+        </span>
+        <% if (mine) { %>
+          <span class="game-mine rank-<%= Math.min(mine.rank, 6) %>"><strong><%= mine.rank %>.º</strong><small><%= game.type === 'points' ? `${number(mine.best)} pts` : `de ${rows.length}` %></small></span>
+        <% } else { %>
+          <span class="game-mine"><small>Sin jugar</small></span>
+        <% } %>
+      </a>
+    </li>
+  <% }) %>
+</ul>
+<%- include('bottom') %>

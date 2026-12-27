@@ -1,0 +1,25 @@
+<%# game, rows, meId %>
+<% if (!rows.length) { %>
+  <p class="empty">Nadie ha apuntado resultados todavía.</p>
+<% } else { %>
+  <table class="scores">
+    <thead>
+      <tr>
+        <th scope="col">Pos.</th><th scope="col">Jugador</th>
+        <th scope="col" class="num"><%= game.type === 'points' ? 'Récord' : 'Mejor puesto' %></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% rows.forEach((row) => { %>
+        <tr class="rank-<%= Math.min(row.rank, 6) %><%= row.player.id === meId ? ' is-me' : '' %>">
+          <td class="pos"><%= row.rank %>.º</td>
+          <td class="who">
+            <%= row.player.name %>
+            <small><%= row.attempts %> <%= row.attempts === 1 ? 'intento' : 'intentos' %>, +<%= number(row.points) %> al general</small>
+          </td>
+          <td class="num"><%= game.type === 'points' ? number(row.best) : `${row.best}.º` %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+<% } %>

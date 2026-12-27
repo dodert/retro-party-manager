@@ -1,0 +1,105 @@
+import { Router } from 'express';
+import { createFailureLimiter } from '../auth.js';
+import { UserError, notFound } from '../errors.js';
+import { setFlash } from '../flash.js';
+
+export function playerRoutes({ store, sessions, photos }) {
+  const router = Router();
+  const limiter = createFailureLimiter({ max: 20, windowMs: 10 * 60 * 1000 });
+
+  router.get('/', (req, res) => {
+    if (sessions.playerId(req)) return res.redirect('/party');
+    res.render('player/enter', { title: 'Entrar' });
+  });
+
+  router.post('/entrar', (req, res) => {
+    limiter.check(req.ip);
+    const player = store.findPlayerByCode(req.body?.code);
+    if (!player) {
+      limiter.fail(req.ip);
+      throw new UserError('Ese código no existe. Revísalo o pide uno nuevo a quien organiza la party.');
+    }
+    sessions.startPlayer(req, res, player.id);
+    res.redirect(303, '/party');
+  });
+
+  router.get('/u/:token', (req, res) => {
+    const player = store.findPlayerByToken(req.params.token);
+    if (!player) {
+      throw new UserError('Este enlace ya no funciona. Pide uno nuevo a quien organiza la party.', 404);
+    }
+    sessions.startPlayer(req, res, player.id);
+    res.redirect('/party');
+  });
+
+  router.get('/fotos/:id', (req, res) => {
+    const result = store.getResult(req.params.id);
+    const allowed = sessions.isAdmin(req) || sessions.playerId(req) === result.player_id;
+    if (!allowed || !result.photo) throw notFound();
+    photos.send(res, result.photo);
+  });
+
+  const requirePlayer = (req, res, next) => {
+    const id = sessions.playerId(req);
+    if (!id) return res.redirect(303, '/');
+    res.locals.me = store.getPlayer(id);
+    res.locals.party = store.getParty(res.locals.me.party_id);
+    next();
+  };
+
+  router.post('/salir', (req, res) => {
+    sessions.endPlayer(req, res);
+    res.redirect(303, '/');
+  });
+
+  router.get('/party', requirePlayer, (req, res) => {
+    const { me, party } = res.locals;
+    const summary = store.partySummary(party.id);
+    res.render('player/home', {
+      title: party.name,
+      ...summary,
+      myConflicts: summary.conflicts.filter((c) => c.results.some((r) => r.player_id === me.id)),
+      myOverall: summary.overall.find((row) => row.player.id === me.id),
+    });
+  });
+
+  router.get('/ranking', requirePlayer, (req, res) => {
+    res.render('player/ranking', { title: 'Ranking', ...store.partySummary(res.locals.party.id) });
+  });
+
+  const loadGame = (req, res, next) => {
+    const game = store.getGame(req.params.id);
+    if (game.party_id !== res.locals.party.id) throw notFound();
+    res.locals.game = game;
+    next();
+  };
+
+  router.get('/juegos/:id', requirePlayer, loadGame, (req, res) => {
+    const { me, party, game } = res.locals;
+    const { results, gameRankings, conflicts } = store.partySummary(party.id);
+    res.render('player/game', {
+      title: game.name,
+      ranking: gameRankings.find((g) => g.game.id === game.id),
+      myResults: results.filter((r) => r.game_id === game.id && r.player_id === me.id),
+      conflicts: conflicts.filter((c) => c.gameId === game.id),
+      matches: store.listMatches(game),
+      limit: store.positionLimit(game),
+    });
+  });
+
+  router.post('/juegos/:id/resultados', requirePlayer, loadGame, photos.upload, async (req, res) => {
+    const { me, party, game } = res.locals;
+    if (!party.is_open) throw new UserError('La party está cerrada y ya no admite resultados.');
+    const photo = await photos.save(req.file);
+    try {
+      store.addResult({ game, player: me, value: req.body?.value, match: req.body?.match, photo });
+    } catch (err) {
+      if (photo) await photos.remove([photo]);
+      throw err;
+    }
+    setFlash(req, res, 'ok', '¡Resultado apuntado!');
+    res.redirect(303, `/juegos/${game.id}`);
+  });
+
+  return router;
+}

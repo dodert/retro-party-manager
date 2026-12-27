@@ -1,0 +1,36 @@
+<%# game, limit, matches, playerId (null = todavía sin elegir), result (null = nuevo) %>
+<% if (game.type === 'points') { %>
+  <label>
+    Puntuación
+    <input class="score-input" name="value" inputmode="numeric" autocomplete="off" required
+      placeholder="15000" value="<%= result ? result.value : '' %>">
+  </label>
+<% } else { %>
+  <fieldset>
+    <legend>Partida</legend>
+    <% matches.forEach((m) => {
+      const isCurrent = result?.match_id === m.id;
+      const alreadyIn = playerId !== null && m.entries.some((r) => r.player_id === playerId);
+      const disabled = !isCurrent && (m.isFull || alreadyIn); %>
+      <label class="choice">
+        <input type="radio" name="match" value="<%= m.id %>" required <%= isCurrent ? 'checked' : '' %> <%= disabled ? 'disabled' : '' %>>
+        <span>
+          <strong>Partida <%= m.number %></strong><%= disabled ? (alreadyIn ? ' (ya apuntada)' : ' (completa)') : '' %>
+          <small><%= m.entries.map((r) => `${r.player_name} ${r.value}.º`).join(', ') %></small>
+        </span>
+      </label>
+    <% }) %>
+    <label class="choice">
+      <input type="radio" name="match" value="new" required <%= matches.length ? '' : 'checked' %>>
+      <span><strong>Partida nueva</strong><small>Elígela solo si nadie la ha apuntado aún.</small></span>
+    </label>
+  </fieldset>
+  <fieldset>
+    <legend>Puesto</legend>
+    <div class="positions">
+      <% for (let n = 1; n <= Math.max(limit, result?.value ?? 0); n++) { %>
+        <label><input type="radio" name="value" value="<%= n %>" required <%= result?.value === n ? 'checked' : '' %>><span><%= n %>.º</span></label>
+      <% } %>
+    </div>
+  </fieldset>
+<% } %>

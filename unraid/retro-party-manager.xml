@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>retro-party-manager</Name>
+  <Repository>ghcr.io/dodert/retro-party-manager:latest</Repository>
+  <Registry>https://github.com/dodert/retro-party-manager</Registry>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Overview>Puntuaciones y rankings para retro gaming parties.</Overview>
+  <WebUI>http://[IP]:[PORT:3000]/admin</WebUI>
+  <Config Name="Puerto web" Target="3000" Default="3000" Mode="tcp" Description="Puerto de la web" Type="Port" Display="always" Required="true" Mask="false">3000</Config>
+  <Config Name="Datos" Target="/data" Default="/mnt/user/appdata/retro-party-manager" Mode="rw" Description="Base de datos y fotos" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/retro-party-manager</Config>
+  <Config Name="Usuario admin" Target="ADMIN_USER" Default="admin" Description="Usuario del admin" Type="Variable" Display="always" Required="true" Mask="false">admin</Config>
+  <Config Name="Contraseña admin" Target="ADMIN_PASSWORD" Default="" Description="Mínimo 10 caracteres" Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Dirección pública" Target="BASE_URL" Default="" Description="Por ejemplo https://party.tudominio.com. Se usa en los enlaces de los participantes" Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Proxies inversos" Target="TRUST_PROXY" Default="1" Description="Número de proxies inversos delante de la web. 0 si no hay ninguno" Type="Variable" Display="advanced" Required="false" Mask="false">1</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Description="Usuario dueño de los datos" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Description="Grupo dueño de los datos" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+</Container>

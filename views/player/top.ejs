@@ -1,0 +1,13 @@
+<%# section, overall (opcional) %>
+<%- include('../partials/head') %>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/party"><%= party.name %></a>
+    <nav>
+      <a href="/party" <%- section === 'games' ? 'aria-current="page"' : '' %>>Juegos</a>
+      <a href="/ranking" <%- section === 'ranking' ? 'aria-current="page"' : '' %>>Ranking</a>
+    </nav>
+  </header>
+  <main>
+    <%- include('../partials/flash') %>
+    <% if (!party.is_open) { %><p class="notice">La party está cerrada. Puedes ver los resultados, pero no apuntar más.</p><% } %>

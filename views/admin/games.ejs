@@ -1,0 +1,27 @@
+<%- include('top') %>
+<h1>Juegos</h1>
+<% if (!games.length) { %><p class="empty">Todavía no hay juegos.</p><% } %>
+<ul class="cards">
+  <% games.forEach((game) => { %>
+    <li class="panel">
+      <h2><%= game.name %></h2>
+      <p class="subtitle"><%= [game.type === 'points' ? 'Por puntos' : `Por posición${game.max_players ? `, ${game.max_players} por partida` : ''}`, game.platform].filter(Boolean).join(', ') %></p>
+      <details>
+        <summary>Editar o borrar</summary>
+        <form method="post" action="/admin/juegos/<%= game.id %>">
+          <%- include('game-fields', { game }) %>
+          <button class="small">Guardar</button>
+        </form>
+        <form method="post" action="/admin/juegos/<%= game.id %>/borrar" data-confirm="¿Borrar <%= game.name %> con todos sus resultados y fotos? No se puede deshacer.">
+          <button class="small danger">Borrar juego</button>
+        </form>
+      </details>
+    </li>
+  <% }) %>
+</ul>
+<form class="panel" method="post" action="/admin/parties/<%= party.id %>/juegos">
+  <h2>Añadir juego</h2>
+  <%- include('game-fields', { game: null }) %>
+  <button class="primary">Añadir juego</button>
+</form>
+<%- include('bottom') %>

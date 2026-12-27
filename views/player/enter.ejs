@@ -1,0 +1,17 @@
+<%- include('../partials/head') %>
+<body class="centered">
+  <main class="narrow">
+    <h1 class="marquee">Retro<br>Party</h1>
+    <%- include('../partials/flash') %>
+    <form method="post" action="/entrar">
+      <label>
+        Tu código
+        <input class="code-input" name="code" required autocomplete="off" autocapitalize="characters"
+          spellcheck="false" maxlength="12" placeholder="ABCD-2345">
+      </label>
+      <button class="primary">Entrar</button>
+    </form>
+    <p class="hint">Te lo envía quien organiza la party. Con tu enlace personal entras directamente.</p>
+  </main>
+</body>
+</html>
