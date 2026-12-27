@@ -39,6 +39,14 @@ export function playerRoutes({ store, sessions, photos }) {
     photos.send(res, result.photo);
   });
 
+  router.get('/photos/changes/:id', (req, res) => {
+    const change = store.getChange(req.params.id);
+    const result = store.getResult(change.result_id);
+    const allowed = sessions.isAdmin(req) || sessions.playerId(req) === result.player_id;
+    if (!allowed || !change.old_photo) throw notFound();
+    photos.send(res, change.old_photo);
+  });
+
   const requirePlayer = (req, res, next) => {
     const id = sessions.playerId(req);
     if (!id) return res.redirect(303, '/');
@@ -98,6 +106,38 @@ export function playerRoutes({ store, sessions, photos }) {
       throw err;
     }
     setFlash(req, res, 'ok', res.locals.t('Result recorded!'));
+    res.redirect(303, `/games/${game.id}`);
+  });
+
+  const loadOwnResult = (req, res, next) => {
+    const result = store.getResult(req.params.id);
+    if (result.player_id !== res.locals.me.id) throw notFound();
+    res.locals.result = result;
+    res.locals.game = store.getGame(result.game_id);
+    next();
+  };
+
+  router.get('/results/:id', requirePlayer, loadOwnResult, (req, res) => {
+    const { game, result, t } = res.locals;
+    res.render('player/result', {
+      title: t('Edit result'),
+      matches: store.listMatches(game),
+      limit: store.positionLimit(game),
+      changes: store.listChanges(result.id),
+    });
+  });
+
+  router.post('/results/:id', requirePlayer, loadOwnResult, photos.upload, async (req, res) => {
+    const { party, game, result, t } = res.locals;
+    if (!party.is_open) throw new UserError('The party is closed and no longer takes results.');
+    const photo = await photos.save(req.file);
+    try {
+      store.correctResult(result.id, { value: req.body?.value, match: req.body?.match, photo }, 'player');
+    } catch (err) {
+      if (photo) await photos.remove([photo]);
+      throw err;
+    }
+    setFlash(req, res, 'ok', t('Changes saved.'));
     res.redirect(303, `/games/${game.id}`);
   });
 

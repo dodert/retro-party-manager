@@ -140,6 +140,7 @@ export function adminRoutes({ config, store, sessions, photos }) {
       limit: store.positionLimit(game),
       game,
       result,
+      changes: result ? store.listChanges(result.id) : [],
     });
 
   router.get('/games/:id/results', (req, res) => resultForm(res, store.getGame(req.params.id), null));
@@ -159,7 +160,7 @@ export function adminRoutes({ config, store, sessions, photos }) {
 
   router.post('/results/:id', (req, res) => {
     const result = store.getResult(req.params.id);
-    store.correctResult(result.id, { value: req.body?.value, match: req.body?.match });
+    store.correctResult(result.id, { value: req.body?.value, match: req.body?.match }, 'admin');
     done(req, res, `/admin/parties/${result.party_id}`, 'Result corrected.');
   });
 

@@ -16,7 +16,7 @@
         <% rows.forEach((r) => { %>
           <li class="<%= conflictIds.has(r.id) ? 'in-conflict' : '' %>">
             <% if (r.photo) { %><a class="thumb" href="/photos/<%= r.id %>"><img src="/photos/<%= r.id %>" alt="<%= t('Photo by {name}', { name: r.player_name }) %>" loading="lazy"></a><% } else { %><span class="thumb"><%= t('No photo') %></span><% } %>
-            <span class="who"><%= r.player_name %><small><% if (r.match_number) { %><%= t('Match {number}', { number: r.match_number }) %>, <% } %><%= dateTime(r.created_at) %><% if (r.corrected_at) { %> (<%= t('corrected') %>)<% } %></small></span>
+            <span class="who"><%= r.player_name %><small><% if (r.match_number) { %><%= t('Match {number}', { number: r.match_number }) %>, <% } %><%= dateTime(r.created_at) %><% if (r.corrected_at) { %> (<%= r.last_changed_by === 'player' ? t('edited by the player') : t('corrected') %>)<% } %></small></span>
             <strong><%= resultValue(game.type, r.value) %></strong>
             <a class="button small" href="/admin/results/<%= r.id %>"><%= t('Correct') %></a>
           </li>

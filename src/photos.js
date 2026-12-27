@@ -50,7 +50,7 @@ export function createPhotos(dataDir) {
     Promise.all(names.map((name) => fs.promises.rm(path.join(dir, name), { force: true })));
 
   const send = (res, name) =>
-    res.sendFile(name, { root: dir, headers: { 'Cache-Control': 'private, max-age=3600' } });
+    res.sendFile(name, { root: dir, headers: { 'Cache-Control': 'private, no-cache' } });
 
   return { upload, save, remove, send };
 }

@@ -15,6 +15,10 @@
       <% }) %>
     </p>
   <% } else { %>
-    <p><%= t('Agree on the result and ask the party organiser to correct it.') %></p>
+    <p><%= t('Agree on the result. Whoever got it wrong can correct it.') %></p>
+    <% const mine = conflict.results.find((r) => r.player_id === me.id); %>
+    <% if (mine && party.is_open) { %>
+      <p class="actions"><a class="button small" href="/results/<%= mine.id %>"><%= t('Correct my position') %></a></p>
+    <% } %>
   <% } %>
 </div>
