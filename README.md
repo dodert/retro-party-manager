@@ -3,7 +3,7 @@
 A mobile-first web app to record scores and see rankings at retro gaming parties. The interface is in Spanish by default and can be switched to English.
 
 - **Admin** (`/admin`, with user name and password): creates parties, players and games, hands out access links and corrects results. The settings of each party can also fill it with real retro games and test players.
-- **Players**: enter with a personal link or a code, with no password. They record results, with an optional photo, and see the rankings. They can edit their own results while the party is open; every change is recorded with its author, date and previous value, and the admin can see it.
+- **Players**: enter with a personal link or a code, with no password. They choose a pixel art avatar, record results, with an optional photo, and see the rankings. They can edit their own results while the party is open; every change is recorded with its author, date and previous value, and the admin can see it.
 
 ## Install on Unraid
 
@@ -51,3 +51,5 @@ npm test
 ```
 
 The texts in the code are in English and their Spanish translation is in [`locales/es.json`](locales/es.json). A test checks that none is missing.
+
+The avatars are original drawings kept as text in [`src/avatars.js`](src/avatars.js). To add one, append it to the list and translate its name.

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { isAvatar } from './avatars.js';
 import { UserError, notFound } from './errors.js';
 import { findConflicts, rankGame, rankOverall } from './ranking.js';
 import { SAMPLE_GAMES } from './sample-games.js';
@@ -90,7 +91,7 @@ export function createStore(db) {
     );
     if (copyFrom) {
       const source = getParty(copyFrom);
-      if (copyPlayers) listPlayers(source.id).forEach((p) => insertPlayer(partyId, p.name));
+      if (copyPlayers) listPlayers(source.id).forEach((p) => insertPlayer(partyId, p.name, p.avatar));
       if (copyGames) {
         run(`INSERT INTO games (party_id, name, platform, type, max_players, created_at)
              SELECT ?, name, platform, type, max_players, ? FROM games WHERE party_id = ? ORDER BY id`,
@@ -125,9 +126,9 @@ export function createStore(db) {
   const findPlayerByToken = (token) => get('SELECT * FROM players WHERE token = ?', token);
   const findPlayerByCode = (code) => get('SELECT * FROM players WHERE code = ?', normalizeCode(code));
 
-  const insertPlayer = (partyId, name) =>
-    run('INSERT INTO players (party_id, name, code, token, created_at) VALUES (?, ?, ?, ?, ?)',
-      partyId, name, newCode(), newToken(), now());
+  const insertPlayer = (partyId, name, avatar = null) =>
+    run('INSERT INTO players (party_id, name, avatar, code, token, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      partyId, name, avatar, newCode(), newToken(), now());
 
   const addPlayers = tx((partyId, text) => {
     const names = String(text ?? '').split(/\r?\n/).filter((line) => line.trim())
@@ -144,6 +145,11 @@ export function createStore(db) {
     const name = cleanName(input);
     onDuplicateName('There is already a player called {name}.', name, () =>
       run('UPDATE players SET name = ? WHERE id = ?', name, id));
+  };
+
+  const setAvatar = (id, avatar) => {
+    if (!isAvatar(avatar)) throw new UserError('Choose an avatar.');
+    run('UPDATE players SET avatar = ? WHERE id = ?', avatar, id);
   };
 
   /** New link and code. The old ones stop working and open sessions are closed. */
@@ -338,7 +344,7 @@ export function createStore(db) {
 
   return {
     listParties, getParty, createParty, updateParty, deleteParty,
-    listPlayers, getPlayer, findPlayerByToken, findPlayerByCode, addPlayers, renamePlayer,
+    listPlayers, getPlayer, findPlayerByToken, findPlayerByCode, addPlayers, renamePlayer, setAvatar,
     regenerateAccess, deletePlayer,
     listGames, getGame, createGame, updateGame, deleteGame,
     addTestData,

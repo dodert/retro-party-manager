@@ -1,0 +1,18 @@
+<%- include('top', { section: 'avatar' }) %>
+<h1><%= t('Choose your avatar') %></h1>
+<p class="subtitle"><%= t('Everyone sees it next to your name in the rankings.') %></p>
+<form method="post" action="/avatar">
+  <fieldset>
+    <legend class="visually-hidden"><%= t('Avatar') %></legend>
+    <div class="avatar-picker">
+      <% avatars.forEach(({ id, name }) => { %>
+        <label>
+          <input type="radio" name="avatar" value="<%= id %>" required <%= avatarOf(me) === id ? 'checked' : '' %>>
+          <span><img src="/avatars/<%= id %>.svg" alt="" width="64" height="64"><%= t(name) %></span>
+        </label>
+      <% }) %>
+    </div>
+  </fieldset>
+  <button class="primary"><%= t('Save avatar') %></button>
+</form>
+<%- include('bottom') %>

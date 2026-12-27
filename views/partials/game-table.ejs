@@ -14,8 +14,12 @@
         <tr class="rank-<%= Math.min(row.rank, 6) %><%= row.player.id === meId ? ' is-me' : '' %>">
           <td class="pos"><%= ordinal(row.rank) %></td>
           <td class="who">
-            <%= row.player.name %>
-            <small><%= row.attempts === 1 ? t('1 attempt') : t('{count} attempts', { count: row.attempts }) %>, <%= t('+{points} overall', { points: number(row.points) }) %></small>
+            <span class="player">
+              <%- include('avatar', { player: row.player }) %>
+              <span><%= row.player.name %>
+                <small><%= row.attempts === 1 ? t('1 attempt') : t('{count} attempts', { count: row.attempts }) %>, <%= t('+{points} overall', { points: number(row.points) }) %></small>
+              </span>
+            </span>
           </td>
           <td class="num"><%= game.type === 'points' ? number(row.best) : row.wins ?? ordinal(row.best) %></td>
         </tr>

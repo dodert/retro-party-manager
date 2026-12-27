@@ -5,7 +5,12 @@
     <% overall.forEach((row) => { %>
       <tr class="rank-<%= Math.min(row.rank, 6) %><%= row.player.id === meId ? ' is-me' : '' %>">
         <td class="pos"><%= ordinal(row.rank) %></td>
-        <td class="who"><%= row.player.name %><small><%= t('{played} of {total} games', { played: row.played, total: gameCount }) %></small></td>
+        <td class="who">
+          <span class="player">
+            <%- include('avatar', { player: row.player }) %>
+            <span><%= row.player.name %><small><%= t('{played} of {total} games', { played: row.played, total: gameCount }) %></small></span>
+          </span>
+        </td>
         <td class="num"><%= number(row.total) %></td>
       </tr>
     <% }) %>
