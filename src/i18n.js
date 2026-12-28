@@ -2,8 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // The code holds the English text, which is also the key of its translation in locales/<lang>.json.
-const LOCALES = { es: 'es-ES', en: 'en-GB' };
-export const LANGUAGES = { es: 'Español', en: 'English' };
+// To add a language, add it here and create its locales/<lang>.json.
+const DEFINITIONS = {
+  es: { name: 'Español', locale: 'es-ES', ordinal: (n) => `${n}.º` },
+  en: { name: 'English', locale: 'en-GB', ordinal: englishOrdinal },
+};
+
+const mapDefinitions = (fn) =>
+  Object.fromEntries(Object.entries(DEFINITIONS).map(([lang, definition]) => [lang, fn(lang, definition)]));
+
+export const LANGUAGES = mapDefinitions((lang, { name }) => name);
 
 const loadCatalog = (lang) =>
   JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, `../locales/${lang}.json`), 'utf8'));
@@ -14,8 +22,8 @@ function englishOrdinal(n) {
 }
 
 /** Text and format helpers of one language, for the views and the messages. */
-function createTranslator(lang, catalog) {
-  const locale = LOCALES[lang];
+function createTranslator(lang, { locale, ordinal }) {
+  const catalog = lang === 'en' ? {} : loadCatalog(lang);
   const numberFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, useGrouping: 'always' });
   const dateTimeFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
   const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' });
@@ -24,7 +32,6 @@ function createTranslator(lang, catalog) {
   const t = (text, params = {}) =>
     (catalog[text] ?? text).replace(/\{(\w+)\}/g, (placeholder, name) => params[name] ?? placeholder);
   const number = (n) => numberFormat.format(n);
-  const ordinal = (n) => (lang === 'es' ? `${n}.º` : englishOrdinal(n));
 
   return {
     lang,
@@ -38,7 +45,4 @@ function createTranslator(lang, catalog) {
   };
 }
 
-export const translators = {
-  es: createTranslator('es', loadCatalog('es')),
-  en: createTranslator('en', {}),
-};
+export const translators = mapDefinitions(createTranslator);

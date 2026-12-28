@@ -9,7 +9,7 @@ import { LANGUAGES, translators } from './i18n.js';
 import { createPhotos } from './photos.js';
 import { adminRoutes } from './routes/admin.js';
 import { playerRoutes } from './routes/player.js';
-import { createStore } from './store.js';
+import { createStore, isLocked } from './store.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const FONTS = path.join(ROOT, 'node_modules/@fontsource');
@@ -38,7 +38,7 @@ export function createApp(config) {
   app.set('trust proxy', config.trustProxy);
   app.set('view engine', 'ejs');
   app.set('views', path.join(ROOT, 'views'));
-  Object.assign(app.locals, { code: formatCode, languages: LANGUAGES, avatarOf });
+  Object.assign(app.locals, { code: formatCode, languages: LANGUAGES, avatarOf, isLocked });
 
   app.use((req, res, next) => {
     res.set({
@@ -47,6 +47,12 @@ export function createApp(config) {
       'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow',
     });
+    next();
+  });
+  // Before any route, because the error page needs the language too.
+  app.use((req, res, next) => {
+    const chosen = readCookie(req, LANG_COOKIE);
+    Object.assign(res.locals, translators[Object.hasOwn(translators, chosen) ? chosen : config.defaultLang]);
     next();
   });
   app.get('/healthz', (req, res) => {
@@ -61,11 +67,6 @@ export function createApp(config) {
   });
   app.use('/fonts', express.static(FONTS, { maxAge: '30d', index: false }));
 
-  app.use((req, res, next) => {
-    const chosen = readCookie(req, LANG_COOKIE);
-    Object.assign(res.locals, translators[Object.hasOwn(translators, chosen) ? chosen : config.defaultLang]);
-    next();
-  });
   app.use(rejectCrossSite);
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
   app.use((req, res, next) => {

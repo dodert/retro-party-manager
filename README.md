@@ -3,7 +3,7 @@
 A mobile-first web app to record scores and see rankings at retro gaming parties. The interface is in Spanish by default and can be switched to English.
 
 - **Admin** (`/admin`, with user name and password): creates parties, players and games, hands out access links and corrects results. The settings of each party can also fill it with real retro games and test players.
-- **Players**: enter with a personal link or a code, with no password. They choose a pixel art avatar, record results, with an optional photo, and see the rankings. They can edit their own results while the party is open; every change is recorded with its author, date and previous value, and the admin can see it.
+- **Players**: enter with a personal link or a code, with no password. They choose a pixel art avatar, record results, with an optional photo, and see the rankings. They can edit their own results while the party is open and until the admin corrects them; every change is recorded with its author, date and previous value, and the admin can see it.
 
 ## Install on Unraid
 
@@ -23,7 +23,7 @@ With Docker Compose: copy `.env.example` to `.env`, fill it in and run `docker c
 | `ADMIN_USER` | Yes | Admin user name. |
 | `ADMIN_PASSWORD` | Yes | Admin password, 10 characters or more. Restarting with a new one closes the admin sessions. |
 | `BASE_URL` | Recommended | Public address used in the links. Without it, the links use the address you open the admin with. |
-| `TRUST_PROXY` | No (1) | Number of reverse proxies in front. Set it to 0 if there are none. |
+| `TRUST_PROXY` | No (1) | Number of reverse proxies in front. Set it to 0 if there are none. With a wrong number, the limit of failed logins can be avoided or can block everyone. |
 | `DEFAULT_LANG` | No (`es`) | Language of the interface until each person chooses another: `es` or `en`. |
 | `TZ` | No | Time zone for dates. Unraid sets it by itself. |
 | `PUID`, `PGID` | No (99, 100) | Owner of the data. |
@@ -50,6 +50,6 @@ npm run dev
 npm test
 ```
 
-The texts in the code are in English and their Spanish translation is in [`locales/es.json`](locales/es.json). A test checks that none is missing.
+The texts in the code are in English and their Spanish translation is in [`locales/es.json`](locales/es.json). The tests check that none is missing. To add a language, define it in [`src/i18n.js`](src/i18n.js) and create its `locales/<lang>.json`.
 
 The avatars are original drawings kept as text in [`src/avatars.js`](src/avatars.js). To add one, append it to the list and translate its name.
