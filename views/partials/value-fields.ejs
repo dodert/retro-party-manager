@@ -34,12 +34,13 @@
       <span><strong><%= t('New match') %></strong><small><%= t('Choose it only if nobody has recorded it yet.') %></small></span>
     </label>
   </fieldset>
-  <fieldset class="rivals">
+  <fieldset class="rivals" data-rivals data-max="<%= limit - 1 %>" data-missing="<%= t('Choose who you played against.') %>">
     <legend><%= isSingleRival ? t('Rival') : t('Rivals') %></legend>
     <% if (!candidates.length) { %>
       <p class="empty"><%= t('There are no other players in the party yet.') %></p>
     <% } else if (limit > 2) { %>
-      <p class="hint"><%= t('Choose everyone else who played, up to {count}.', { count: Math.min(limit - 1, candidates.length) }) %></p>
+      <p class="hint"><%= t('Choose everyone else who played, up to {count}.', { count: limit - 1 }) %></p>
+      <p class="rival-count" role="status" data-count="<%= t('{chosen} of {max} chosen.', { max: limit - 1 }) %>" data-full="<%= t('To change, untick someone.') %>" hidden></p>
     <% } %>
     <%# Always sent, so that a form with nobody chosen differs from one without this field. %>
     <input type="hidden" name="rivals" value="">

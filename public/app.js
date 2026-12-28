@@ -53,3 +53,39 @@ document.querySelectorAll('[data-game-type]').forEach((fieldset) => {
   fieldset.addEventListener('change', update);
   update();
 });
+
+// Choosing the rivals of a match: no more than its game allows, and at least one in a new match.
+document.querySelectorAll('[data-rivals]').forEach((fieldset) => {
+  const { form } = fieldset;
+  const max = Number(fieldset.dataset.max);
+  const inputs = [...fieldset.querySelectorAll('input:not([type="hidden"])')];
+  const counter = fieldset.querySelector('[data-count]');
+  if (!inputs.length) return;
+
+  const update = () => {
+    // In the admin, the player of the result is chosen in the same form and is not their own rival.
+    const playerId = form.elements.playerId?.value;
+    inputs.forEach((input) => {
+      const isPlayer = input.value === playerId;
+      if (isPlayer) input.checked = false;
+      input.closest('label').hidden = isPlayer;
+    });
+
+    const chosen = inputs.filter((input) => input.checked).length;
+    const isFull = chosen >= max;
+    if (counter) {
+      inputs.forEach((input) => { input.disabled = isFull && !input.checked; });
+      counter.hidden = false;
+      counter.textContent = counter.dataset.count.replace('{chosen}', chosen) + (isFull ? ` ${counter.dataset.full}` : '');
+    }
+
+    // The message goes on a visible option, and never while the list itself is hidden.
+    const isNeeded = form.querySelector('[data-picks-rivals]:checked')?.value === 'new' && !chosen;
+    const target = inputs.find((input) => !input.closest('label').hidden);
+    inputs.forEach((input) => input.setCustomValidity(isNeeded && input === target ? fieldset.dataset.missing : ''));
+  };
+  form.addEventListener('change', update);
+  // Browsers restore the chosen options after this script has run.
+  window.addEventListener('pageshow', update);
+  update();
+});
