@@ -17,7 +17,7 @@
   <% } else { %>
     <p><%= t('Agree on the result. Whoever got it wrong can correct it.') %></p>
     <% const mine = conflict.results.find((r) => r.player_id === me.id); %>
-    <% if (mine && party.is_open) { %>
+    <% if (mine && party.is_open && !isLocked(mine)) { %>
       <p class="actions"><a class="button small" href="/results/<%= mine.id %>"><%= t('Correct my position') %></a></p>
     <% } %>
   <% } %>

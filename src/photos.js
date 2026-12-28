@@ -8,8 +8,15 @@ import { UserError } from './errors.js';
 const MAX_UPLOAD_MB = 20;
 // A form can carry one field per rival, and a match has at most 99 players.
 const MAX_FIELDS = 120;
+const MAX_MEGAPIXELS = 64;
 const MAX_SIDE = 1600;
 const FORMATS = ['jpeg', 'png', 'webp', 'heif', 'gif'];
+
+// Every upload is different, so the cache would only keep decoded pictures in memory.
+sharp.cache(false);
+// Uploads only ever reach the decoders of the formats above.
+sharp.block({ operation: ['VipsForeignLoad'] });
+sharp.unblock({ operation: ['Jpeg', 'Png', 'Webp', 'Heif', 'Nsgif'].map((name) => `VipsForeignLoad${name}`) });
 
 export function createPhotos(dataDir) {
   const dir = path.join(dataDir, 'photos');
@@ -24,24 +31,39 @@ export function createPhotos(dataDir) {
   const upload = (req, res, next) =>
     parser(req, res, (err) => {
       if (err?.code === 'LIMIT_FILE_SIZE') return next(new UserError('The photo cannot be larger than {max} MB.', { params: { max: MAX_UPLOAD_MB } }));
-      if (err instanceof multer.MulterError) return next(new UserError('The form could not be read.'));
-      next(err);
+      // Fields such as value[a]=1 arrive as objects, and no form sends them. Only the rivals can be a list.
+      const isText = (value) => typeof value === 'string';
+      const isValid = !err && Object.entries(req.body ?? {}).every(([name, value]) =>
+        isText(value) || (name === 'rivals' && Array.isArray(value) && value.every(isText)));
+      next(isValid ? undefined : new UserError('The form could not be read.'));
     });
 
+  // A small file can hold a huge picture, so they are decoded one at a time to bound the memory.
+  let queue = Promise.resolve();
+  function save(file) {
+    if (!file?.size) return Promise.resolve(null);
+    const saved = queue.then(() => encode(file));
+    queue = saved.catch(() => {});
+    return saved;
+  }
+
   /** Re-encodes the picture, which also drops its metadata, such as the GPS location. */
-  async function save(file) {
-    if (!file?.size) return null;
+  async function encode(file) {
     const name = `${crypto.randomUUID()}.jpg`;
     let image;
     try {
-      const { format } = await sharp(file.buffer).metadata();
+      const { format, width, height } = await sharp(file.buffer, { limitInputPixels: false }).metadata();
       if (!FORMATS.includes(format)) throw new Error(`Unsupported format: ${format}`);
+      if (width * height > MAX_MEGAPIXELS * 1e6) {
+        throw new UserError('The photo cannot have more than {max} megapixels.', { params: { max: MAX_MEGAPIXELS } });
+      }
       image = await sharp(file.buffer)
         .rotate()
         .resize(MAX_SIDE, MAX_SIDE, { fit: 'inside', withoutEnlargement: true })
         .jpeg({ quality: 80 })
         .toBuffer();
-    } catch {
+    } catch (err) {
+      if (err instanceof UserError) throw err;
       throw new UserError('The photo could not be read. Try a JPG or PNG image.');
     }
     await fs.promises.writeFile(path.join(dir, name), image);

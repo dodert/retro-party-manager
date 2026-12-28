@@ -5,6 +5,7 @@ import path from 'node:path';
 import test, { after, before, beforeEach } from 'node:test';
 import sharp from 'sharp';
 import { createApp } from '../src/app.js';
+import { networkOf } from '../src/auth.js';
 import { avatars } from '../src/avatars.js';
 import { loadConfig } from '../src/config.js';
 
@@ -48,6 +49,7 @@ function browser() {
   }
   return {
     get: (url) => request(url),
+    stream: (url, body, headers) => request(url, { method: 'POST', body, duplex: 'half', headers: { origin: base, ...headers } }),
     post: (url, body = {}, { from = '/', headers } = {}) => request(url, {
       method: 'POST',
       body: body instanceof FormData ? body : new URLSearchParams(body),
@@ -98,6 +100,20 @@ test('admin requires a session and limits failed attempts', async () => {
   for (let i = 0; i < 10; i++) await b.post('/admin/login', { user: 'boss', password: 'wrong' }, { from: '/admin/login' });
   const blocked = await b.post('/admin/login', { user: env.ADMIN_USER, password: env.ADMIN_PASSWORD });
   assert.equal(blocked.status, 429);
+});
+
+test('an IPv6 network cannot avoid the limit by changing address', async () => {
+  assert.equal(networkOf('2001:db8:0:1::5'), networkOf('2001:0db8::1:a:b:c:d'));
+  assert.notEqual(networkOf('2001:db8:0:1::5'), networkOf('2001:db8:0:2::5'));
+  assert.equal(networkOf('::1'), '0:0:0:0');
+  assert.equal(networkOf('::ffff:192.0.2.1'), '::ffff:192.0.2.1');
+  assert.equal(networkOf('192.0.2.1'), '192.0.2.1');
+
+  const b = browser();
+  const login = (n, password) => b.post('/admin/login', { user: env.ADMIN_USER, password },
+    { headers: { 'x-forwarded-for': `2001:db8::${n}` } });
+  for (let i = 1; i <= 10; i++) await login(i, 'wrong');
+  assert.equal((await login(11, env.ADMIN_PASSWORD)).status, 429);
 });
 
 test('a player cannot use the admin', async () => {
@@ -208,6 +224,58 @@ test('rejects files that are not photos', async () => {
     assert.match((await b.get(url)).text, /No se ha podido leer la foto/);
   }
   assert.equal(store.partySummary(partyId).results.length, 0);
+});
+
+test('rejects huge pictures hidden in small files, and keeps taking photos', async () => {
+  const picture = (side) => sharp({ create: { width: side, height: side, channels: 3, background: 'red' } }).png().toBuffer();
+  const b = await playerBrowser(ana);
+  const url = `/games/${tetris.id}`;
+  const send = async (side) => b.post(`${url}/results`, form({ value: '10', photo: new Blob([await picture(side)]) }), { from: url });
+  await send(9000);
+  assert.match((await b.get(url)).text, /más de 64 megapíxeles/);
+  assert.equal(store.partySummary(partyId).results.length, 0);
+  await Promise.all([send(20), send(30)]);
+  assert.equal(store.partySummary(partyId).results.filter((r) => r.photo).length, 2);
+});
+
+test('a malformed form is a mistake of the sender, not a server error', async () => {
+  const b = await playerBrowser(ana);
+  const url = `/games/${tetris.id}/results`;
+  assert.equal((await b.post(url, form({ 'value[a]': '1' }))).status, 303);
+  const broken = { 'content-type': 'multipart/form-data; boundary=x' };
+  assert.equal((await b.post(url, { value: '1' }, { headers: broken })).status, 303);
+  assert.equal(store.partySummary(partyId).results.length, 0);
+});
+
+test('closing the party also stops the uploads in progress', async () => {
+  const b = await playerBrowser(ana);
+  const url = `/games/${tetris.id}/results`;
+  let closed = false;
+  const body = new ReadableStream({
+    async pull(controller) {
+      if (closed) {
+        controller.enqueue(Buffer.from('\r\n\r\n777\r\n--x--\r\n'));
+        return controller.close();
+      }
+      controller.enqueue(Buffer.from('--x\r\nContent-Disposition: form-data; name="value"'));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      store.updateParty(partyId, { name: 'Party', isOpen: false });
+      closed = true;
+    },
+  });
+  await b.stream(url, body, { 'content-type': 'multipart/form-data; boundary=x' });
+  assert.match((await b.get(`/games/${tetris.id}`)).text, /cerrada/);
+  assert.equal(store.partySummary(partyId).results.length, 0);
+});
+
+test('a position stays valid after the game loses positions', () => {
+  store.updateGame(smash.id, { name: 'Smash Bros', type: 'position', maxPlayers: '4' });
+  const id = store.addResult({ game: store.getGame(smash.id), player: ana, value: '4', match: 'new', rivals: String(beto.id) });
+  store.updateGame(smash.id, { name: 'Smash Bros', type: 'position', maxPlayers: '2' });
+  const [match] = store.listMatches(store.getGame(smash.id));
+  store.correctResult(id, { value: '4', match: String(match.id), photo: 'x.jpg' }, 'player');
+  assert.equal(store.getResult(id).photo, 'x.jpg');
+  assert.throws(() => store.correctResult(id, { value: '3', match: String(match.id) }, 'player'), /position between/);
 });
 
 test('two players with the same position see the conflict until the admin fixes it', async () => {
@@ -370,6 +438,20 @@ test('one on one: the rival chosen in a new match sees it and records their posi
   assert.doesNotMatch((await b.get('/party')).text, /falta tu puesto/);
 });
 
+test('a match keeps its rivals after its game becomes one on one', async () => {
+  const game = { name: 'Smash Bros', type: 'position' };
+  store.updateGame(smash.id, { ...game, maxPlayers: '4' });
+  const cris = store.listPlayers(partyId)[2];
+  const rivals = [String(beto.id), String(cris.id)];
+  const id = store.addResult({ game: store.getGame(smash.id), player: ana, value: '1', match: 'new', rivals });
+  store.updateGame(smash.id, { ...game, maxPlayers: '2' });
+  const page = (await (await playerBrowser(ana)).get(`/results/${id}`)).text;
+  assert.equal(page.match(/type="checkbox" name="rivals"[^>]* checked>/g).length, 2);
+  const [match] = store.listMatches(store.getGame(smash.id));
+  store.correctResult(id, { value: '2', match: match.id, rivals }, 'player');
+  assert.deepEqual(store.getResult(id).rivals, ['Beto', 'Cris']);
+});
+
 test('free for all: a match takes several rivals, up to its limit and only from the party', async () => {
   store.addPlayers(partyId, Array.from({ length: 30 }, (_, i) => `Extra ${i}`).join('\n'));
   store.createGame(partyId, { name: 'Bomberman', type: 'position', maxPlayers: '3' });
@@ -411,6 +493,14 @@ test('the rivals of a match can be edited, except those who have recorded, and t
   await a.post(url, form({ value: '1', match: match.id, rivals: beto.id }), { from: url });
   assert.match((await a.get(url)).text, /Cris ya ha apuntado su puesto/);
   assert.deepEqual(store.getResult(id).rivals, ['Cris']);
+
+  // Malformed lists are rejected, and so is any change once the admin has corrected the result.
+  await a.post(url, form({ value: '1', match: match.id, 'rivals[a]': cris.id }), { from: url });
+  assert.match((await a.get(url)).text, /No se ha podido leer el formulario/);
+  store.correctResult(id, { value: '2', match: match.id }, 'admin');
+  db.prepare('DELETE FROM results WHERE player_id = ?').run(cris.id);
+  await a.post(url, form({ value: '2', match: match.id, rivals: beto.id }), { from: url });
+  assert.deepEqual(store.getResult(id).rivals, ['Cris']);
 });
 
 test('a player chooses an avatar and it is shown in the rankings', async () => {
@@ -435,7 +525,11 @@ test('a player chooses an avatar and it is shown in the rankings', async () => {
   assert.deepEqual(store.listPlayers(copy).map((p) => p.avatar), ['ghost', 'owl', null]);
 });
 
-test('every avatar is a complete drawing', async () => {
+test('every avatar is a complete drawing', async (t) => {
+  // The app blocks SVG in sharp, because nobody can upload one.
+  const svgLoader = { operation: ['VipsForeignLoadSvg'] };
+  sharp.unblock(svgLoader);
+  t.after(() => sharp.block(svgLoader));
   for (const { id } of avatars) {
     const res = await browser().get(`/avatars/${id}.svg`);
     assert.equal(res.type, 'image/svg+xml; charset=utf-8', id);
@@ -444,4 +538,26 @@ test('every avatar is a complete drawing', async () => {
     assert.deepEqual([width, height], [16, 16], id);
   }
   assert.equal((await browser().get('/avatars/nope.svg')).status, 404);
+  const malformed = await browser().get('/avatars/%c0.svg');
+  assert.equal(malformed.status, 400);
+  assert.match(malformed.text, /Petición no válida/);
+});
+
+test('a player cannot change a result after the admin corrects it', async () => {
+  const [b, admin] = [await playerBrowser(ana), await adminBrowser()];
+  const id = store.addResult({ game: tetris, player: ana, value: '999' });
+  const url = `/results/${id}`;
+  await b.post(url, form({ value: '900' }), { from: url });
+  assert.equal(store.getResult(id).value, 900);
+
+  await admin.post(`/admin/results/${id}`, { value: '10' });
+  const page = (await b.get(url)).text;
+  assert.match(page, /ya no puedes cambiarlo/);
+  assert.doesNotMatch(page, /<input class="score-input"/);
+  await b.post(url, form({ value: '999' }), { from: url });
+  assert.equal(store.getResult(id).value, 10);
+  assert.equal(store.listChanges(id).length, 2);
+
+  await admin.post(`/admin/results/${id}`, { value: '20' });
+  assert.equal(store.getResult(id).value, 20);
 });

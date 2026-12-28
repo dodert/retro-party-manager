@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import net from 'node:net';
 import { UserError } from './errors.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -67,25 +68,34 @@ export function createSessions(db) {
   };
 }
 
+/** An IPv6 user owns at least a whole /64 network, so all its addresses count as one. */
+export function networkOf(ip) {
+  if (!net.isIPv6(ip) || ip.includes('.')) return ip;
+  const [head, tail] = ip.split('::').map((part) => (part ? part.split(':') : []));
+  const groups = tail ? [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail] : head;
+  return groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(':');
+}
+
 /** Limits failed attempts per IP. Successful ones do not count: a whole party shares one IP. */
 export function createFailureLimiter({ max, windowMs }) {
   const failures = new Map();
-  const current = (ip) => {
-    const entry = failures.get(ip);
+  const current = (network) => {
+    const entry = failures.get(network);
     return entry && entry.resetAt > Date.now() ? entry : null;
   };
   return {
     check(ip) {
-      if ((current(ip)?.count ?? 0) >= max) {
+      if ((current(networkOf(ip))?.count ?? 0) >= max) {
         throw new UserError('Too many failed attempts. Wait a few minutes and try again.', { status: 429 });
       }
     },
     fail(ip) {
+      const network = networkOf(ip);
       const time = Date.now();
       for (const [key, entry] of failures) if (entry.resetAt <= time) failures.delete(key);
-      const entry = current(ip) ?? { count: 0, resetAt: time + windowMs };
+      const entry = current(network) ?? { count: 0, resetAt: time + windowMs };
       entry.count += 1;
-      failures.set(ip, entry);
+      failures.set(network, entry);
     },
   };
 }

@@ -8,7 +8,9 @@
 <% } else {
   const chosenId = result?.match_id ?? locals.selectedMatch?.id;
   const chosenRivals = matches.find((m) => m.id === result?.match_id)?.players ?? [];
-  const candidates = players.filter((p) => p.id !== playerId); %>
+  const candidates = players.filter((p) => p.id !== playerId);
+  // A match can have more rivals than its game allows now, if the admin has lowered the limit.
+  const isSingleRival = limit === 2 && chosenRivals.filter((p) => p.id !== playerId).length < 2; %>
   <fieldset>
     <legend><%= t('Match') %></legend>
     <% matches.forEach((m) => {
@@ -32,7 +34,7 @@
     </label>
   </fieldset>
   <fieldset class="rivals">
-    <legend><%= limit === 2 ? t('Rival') : t('Rivals') %></legend>
+    <legend><%= isSingleRival ? t('Rival') : t('Rivals') %></legend>
     <% if (!candidates.length) { %>
       <p class="empty"><%= t('There are no other players in the party yet.') %></p>
     <% } else if (limit > 2) { %>
@@ -43,7 +45,7 @@
     <div class="rival-list">
       <% candidates.forEach((p) => { %>
         <label class="choice">
-          <input type="<%= limit === 2 ? 'radio' : 'checkbox' %>" name="rivals" value="<%= p.id %>" <%= chosenRivals.some((c) => c.id === p.id) ? 'checked' : '' %>>
+          <input type="<%= isSingleRival ? 'radio' : 'checkbox' %>" name="rivals" value="<%= p.id %>" <%= chosenRivals.some((c) => c.id === p.id) ? 'checked' : '' %>>
           <%- include('avatar', { player: p }) %>
           <span><%= p.name %></span>
         </label>

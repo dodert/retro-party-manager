@@ -16,6 +16,9 @@ const newToken = () => crypto.randomBytes(18).toString('base64url');
 const newCode = () =>
   Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)]).join('');
 
+/** Once the admin corrects a result, its player can no longer change it. */
+export const isLocked = (result) => Boolean(result.corrected_at) && result.last_changed_by !== 'player';
+
 export const normalizeCode = (input) => String(input ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 function cleanName(input) {
@@ -313,9 +316,11 @@ export function createStore(db) {
     return true;
   }
 
-  function parseValue(game, input) {
+  /** `current` stays valid even if the game has fewer positions now than when it was recorded. */
+  function parseValue(game, input, current = null) {
     if (game.type === 'points') return parsePoints(input);
     const value = Number(input);
+    if (value === current) return value;
     const limit = positionLimit(game);
     if (!Number.isInteger(value) || value < 1 || value > limit) {
       throw new UserError('Choose a position between 1 and {limit}.', { params: { limit } });
@@ -361,8 +366,11 @@ export function createStore(db) {
    */
   const correctResult = tx((id, { value, match, rivals, photo = null }, changedBy) => {
     const result = getResult(id);
+    if (changedBy === 'player' && isLocked(result)) {
+      throw new UserError('The party organiser has corrected this result, so you can no longer change it.');
+    }
     const game = getGame(result.game_id);
-    const parsed = parseValue(game, value);
+    const parsed = parseValue(game, value, result.value);
     const keepsMatch = game.type === 'points' || Number(match) === result.match_id;
     const matchId = keepsMatch ? result.match_id : resolveMatch(game, match, result.player_id, rivals);
     const rivalsChanged = keepsMatch && matchId !== null && rivals !== undefined
