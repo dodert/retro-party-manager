@@ -1,7 +1,10 @@
 <%- include('top', { section: 'games' }) %>
-<h1><%= t('Edit result') %></h1>
+<h1><%= title %></h1>
 <p class="subtitle"><%= game.name %></p>
-<% if (party.is_open) { %>
+<% if (isLocked(result)) { %>
+  <p class="notice"><%= t('The party organiser has corrected this result, so you can no longer change it.') %></p>
+<% } %>
+<% if (party.is_open && !isLocked(result)) { %>
   <form class="panel" method="post" action="/results/<%= result.id %>" enctype="multipart/form-data">
     <%- include('../partials/value-fields', { game, limit, matches, playerId: me.id, result }) %>
     <% if (result.photo) { %>

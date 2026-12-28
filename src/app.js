@@ -9,7 +9,7 @@ import { LANGUAGES, translators } from './i18n.js';
 import { createPhotos } from './photos.js';
 import { adminRoutes } from './routes/admin.js';
 import { playerRoutes } from './routes/player.js';
-import { createStore } from './store.js';
+import { createStore, isLocked } from './store.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const FONTS = path.join(ROOT, 'node_modules/@fontsource');
@@ -38,7 +38,7 @@ export function createApp(config) {
   app.set('trust proxy', config.trustProxy);
   app.set('view engine', 'ejs');
   app.set('views', path.join(ROOT, 'views'));
-  Object.assign(app.locals, { code: formatCode, languages: LANGUAGES, avatarOf });
+  Object.assign(app.locals, { code: formatCode, languages: LANGUAGES, avatarOf, isLocked });
 
   app.use((req, res, next) => {
     res.set({

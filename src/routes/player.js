@@ -3,6 +3,7 @@ import { createFailureLimiter } from '../auth.js';
 import { avatars } from '../avatars.js';
 import { UserError, notFound } from '../errors.js';
 import { setFlash } from '../flash.js';
+import { isLocked } from '../store.js';
 
 export function playerRoutes({ store, sessions, photos }) {
   const router = Router();
@@ -137,7 +138,7 @@ export function playerRoutes({ store, sessions, photos }) {
   router.get('/results/:id', requirePlayer, loadOwnResult, (req, res) => {
     const { game, result, t } = res.locals;
     res.render('player/result', {
-      title: t('Edit result'),
+      title: t(isLocked(result) ? 'Details' : 'Edit result'),
       matches: store.listMatches(game),
       limit: store.positionLimit(game),
       changes: store.listChanges(result.id),

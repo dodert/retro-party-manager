@@ -16,6 +16,9 @@ const newToken = () => crypto.randomBytes(18).toString('base64url');
 const newCode = () =>
   Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)]).join('');
 
+/** Once the admin corrects a result, its player can no longer change it. */
+export const isLocked = (result) => Boolean(result.corrected_at) && result.last_changed_by !== 'player';
+
 export const normalizeCode = (input) => String(input ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 function cleanName(input) {
@@ -298,6 +301,9 @@ export function createStore(db) {
   /** Changes a result and records the change. `changedBy` is 'player' or 'admin'. */
   const correctResult = tx((id, { value, match, photo = null }, changedBy) => {
     const result = getResult(id);
+    if (changedBy === 'player' && isLocked(result)) {
+      throw new UserError('The party organiser has corrected this result, so you can no longer change it.');
+    }
     const game = getGame(result.game_id);
     const parsed = parseValue(game, value, result.value);
     const keepsMatch = game.type === 'points' || Number(match) === result.match_id;

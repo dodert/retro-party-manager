@@ -451,3 +451,22 @@ test('every avatar is a complete drawing', async (t) => {
   assert.equal(malformed.status, 400);
   assert.match(malformed.text, /Petición no válida/);
 });
+
+test('a player cannot change a result after the admin corrects it', async () => {
+  const [b, admin] = [await playerBrowser(ana), await adminBrowser()];
+  const id = store.addResult({ game: tetris, player: ana, value: '999' });
+  const url = `/results/${id}`;
+  await b.post(url, form({ value: '900' }), { from: url });
+  assert.equal(store.getResult(id).value, 900);
+
+  await admin.post(`/admin/results/${id}`, { value: '10' });
+  const page = (await b.get(url)).text;
+  assert.match(page, /ya no puedes cambiarlo/);
+  assert.doesNotMatch(page, /<input class="score-input"/);
+  await b.post(url, form({ value: '999' }), { from: url });
+  assert.equal(store.getResult(id).value, 10);
+  assert.equal(store.listChanges(id).length, 2);
+
+  await admin.post(`/admin/results/${id}`, { value: '20' });
+  assert.equal(store.getResult(id).value, 20);
+});

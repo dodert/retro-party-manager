@@ -28,7 +28,7 @@
           <strong><%= resultValue(game.type, r.value) %></strong>
           <span><% if (r.match_number) { %><%= t('Match {number}', { number: r.match_number }) %>, <% } %><%= dateTime(r.created_at) %><% if (r.corrected_at) { %> (<%= r.last_changed_by === 'player' ? t('edited') : t('corrected by the admin') %>)<% } %></span>
           <% if (r.photo) { %><a href="/photos/<%= r.id %>"><%= t('View photo') %></a><% } %>
-          <a href="/results/<%= r.id %>"><%= party.is_open ? t('Edit') : t('Details') %></a>
+          <a href="/results/<%= r.id %>"><%= party.is_open && !isLocked(r) ? t('Edit') : t('Details') %></a>
         </li>
       <% }) %>
     </ul>
