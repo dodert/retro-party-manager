@@ -5,12 +5,13 @@ import path from 'node:path';
 import test, { after, before, beforeEach } from 'node:test';
 import sharp from 'sharp';
 import { createApp } from '../src/app.js';
+import { assetsPath } from '../src/assets.js';
 import { networkOf } from '../src/auth.js';
 import { avatars } from '../src/avatars.js';
 import { loadConfig } from '../src/config.js';
 import { translators } from '../src/i18n.js';
 
-const env = { ADMIN_USER: 'boss', ADMIN_PASSWORD: 'a-long-password', TRUST_PROXY: '1' };
+const env = { ADMIN_USER: 'boss', ADMIN_PASSWORD: 'a-long-password', TRUST_PROXY: '1', APP_VERSION: '0198b44aaaaaaaaaaaaa' };
 let dataDir, server, base, store, db, ip = 0;
 
 before(async () => {
@@ -610,4 +611,29 @@ test('the admin sees the matches that a single player has recorded, until a riva
   const [match] = store.listMatches(smash);
   store.addResult({ game: smash, player: beto, value: '2', match: String(match.id) });
   assert.doesNotMatch((await admin.get(page)).text, /un solo jugador|class="unconfirmed"/);
+});
+
+test('scripts and styles have an address that changes with their content', async () => {
+  const page = (await browser().get('/')).text;
+  const [address] = page.match(/\/assets\/\w+\/app\.js/);
+  assert.equal(page.match(/\/assets\/\w+\//g).length, 3);
+  const res = await fetch(base + address);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('cache-control'), /max-age=31536000, immutable/);
+  assert.equal((await browser().get('/assets/000000000000/app.js')).status, 404);
+  assert.equal((await browser().get('/app.js')).status, 404);
+
+  const dir = path.join(dataDir, 'assets');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'app.js'), 'one');
+  const before = assetsPath(dir);
+  assert.equal(assetsPath(dir), before);
+  fs.writeFileSync(path.join(dir, 'app.js'), 'two');
+  assert.notEqual(assetsPath(dir), before);
+});
+
+test('the admin sees the version in use, and players do not', async () => {
+  assert.match((await (await adminBrowser()).get('/admin')).text, /Versión 0198b44</);
+  assert.doesNotMatch((await (await playerBrowser(ana)).get('/party')).text, /Versión/);
+  assert.equal(loadConfig({ ...env, APP_VERSION: undefined }).version, 'dev');
 });
