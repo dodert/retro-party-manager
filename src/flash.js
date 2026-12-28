@@ -1,6 +1,7 @@
 import { cookieOptions, readCookie } from './auth.js';
 
 const NAME = 'flash';
+const TYPES = ['ok', 'warning', 'error'];
 
 /** One-time message shown on the next page, for the redirect after a form post. */
 export function setFlash(req, res, type, text) {
@@ -13,7 +14,7 @@ export function takeFlash(req, res) {
   res.clearCookie(NAME, cookieOptions(req));
   try {
     const { type, text } = JSON.parse(raw);
-    return { type: type === 'error' ? 'error' : 'ok', text: String(text) };
+    return { type: TYPES.includes(type) ? type : 'ok', text: String(text) };
   } catch {
     return null;
   }

@@ -121,14 +121,21 @@ export function playerRoutes({ store, sessions, photos }) {
   router.post('/games/:id/results', requirePlayer, loadGame, photos.upload, async (req, res) => {
     const { me, party, game } = res.locals;
     const photo = await photos.save(req.file);
+    let id;
     try {
       requireOpen(party.id);
-      store.addResult({ game, player: me, value: req.body?.value, match: req.body?.match, rivals: req.body?.rivals, photo });
+      id = store.addResult({ game, player: me, value: req.body?.value, match: req.body?.match, rivals: req.body?.rivals, photo });
     } catch (err) {
       if (photo) await photos.remove([photo]);
       throw err;
     }
-    setFlash(req, res, 'ok', res.locals.t('Result recorded!'));
+    const { t } = res.locals;
+    const duplicate = req.body?.match === 'new' && store.findPossibleDuplicate(id);
+    if (duplicate) {
+      setFlash(req, res, 'warning', t('Result recorded as a new match. Match {number} has the same players and your position is missing. If it is the same match, edit your result and choose match {number}.', { number: duplicate.number }));
+    } else {
+      setFlash(req, res, 'ok', t('Result recorded!'));
+    }
     res.redirect(303, `/games/${game.id}`);
   });
 

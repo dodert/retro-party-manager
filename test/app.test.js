@@ -8,6 +8,7 @@ import { createApp } from '../src/app.js';
 import { networkOf } from '../src/auth.js';
 import { avatars } from '../src/avatars.js';
 import { loadConfig } from '../src/config.js';
+import { translators } from '../src/i18n.js';
 
 const env = { ADMIN_USER: 'boss', ADMIN_PASSWORD: 'a-long-password', TRUST_PROXY: '1' };
 let dataDir, server, base, store, db, ip = 0;
@@ -450,6 +451,40 @@ test('a match keeps its rivals after its game becomes one on one', async () => {
   const [match] = store.listMatches(store.getGame(smash.id));
   store.correctResult(id, { value: '2', match: match.id, rivals }, 'player');
   assert.deepEqual(store.getResult(id).rivals, ['Beto', 'Cris']);
+});
+
+test('matches between the same players show their time and the positions already recorded', async () => {
+  const setTime = db.prepare('UPDATE results SET created_at = ? WHERE id = ?');
+  for (const [value, time] of [['1', '2026-12-27T20:15:00Z'], ['2', '2026-12-27T20:40:00Z']]) {
+    setTime.run(time, store.addResult({ game: smash, player: ana, value, match: 'new', rivals: String(beto.id) }));
+  }
+  const b = await playerBrowser(beto);
+  const { dateTime } = translators.es;
+  const [early, late] = ['2026-12-27T20:15:00Z', '2026-12-27T20:40:00Z'].map(dateTime);
+  const home = (await b.get('/party')).text;
+  assert.ok(home.includes(`${early}, Ana 1.º`) && home.includes(`${late}, Ana 2.º`));
+  const game = (await b.get(`/games/${smash.id}`)).text;
+  assert.ok(game.includes(`<small>${early}</small>`) && game.includes(`<small>${late}</small>`));
+});
+
+test('creating a match that may be a duplicate warns, and moving the result merges both', async () => {
+  const [a, b] = [await playerBrowser(ana), await playerBrowser(beto)];
+  const url = `/games/${smash.id}`;
+  const warning = /flash-warning[^]*La partida 1 tiene los mismos jugadores/;
+  const create = async (who, value, rival) => {
+    await who.post(`${url}/results`, form({ value, match: 'new', rivals: rival.id }), { from: url });
+    return (await who.get(url)).text;
+  };
+  assert.doesNotMatch(await create(a, '1', beto), warning);
+  // A second match in a row by the same player is not a duplicate.
+  assert.doesNotMatch(await create(a, '1', beto), /tiene los mismos jugadores/);
+  store.deleteResult(store.partySummary(partyId).results[0].id);
+
+  assert.match(await create(b, '2', ana), warning);
+  const [created, first] = store.listMatches(smash);
+  const { id } = created.entries[0];
+  await b.post(`/results/${id}`, form({ value: '2', match: first.id }));
+  assert.deepEqual(store.listMatches(smash).map((m) => m.entries.length), [2]);
 });
 
 test('free for all: a match takes several rivals, up to its limit and only from the party', async () => {

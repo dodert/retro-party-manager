@@ -116,6 +116,7 @@ footer { display: flex; justify-content: space-between; align-items: center; max
 .flash, .notice { padding: .75rem 1rem; margin: 0 0 1.5rem; background: var(--panel); border-left: 6px solid var(--blue); }
 .flash-ok { border-color: var(--green); }
 .flash-error { border-color: var(--red); }
+.flash-warning { border-color: var(--yellow); }
 .conflict { background: #c4003b; color: #fff; padding: 1rem; margin-bottom: 1.5rem; box-shadow: 0 0 0 4px var(--bg), 0 0 0 8px var(--red); }
 .conflict p { margin: 0 0 .5rem; }
 .conflict .actions { margin-top: 1rem; }

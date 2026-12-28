@@ -12,6 +12,7 @@
 <% pendingMatches.forEach((m) => { %>
   <div class="notice">
     <p><strong><%= t('{game}, match {number}:', { game: m.game_name, number: m.number }) %></strong> <%= t('you played against {players} and your position is missing.', { players: list(m.rivals) }) %></p>
+    <p><small><%= [dateTime(m.recorded_at), ...m.entries.map((r) => `${r.player_name} ${ordinal(r.value)}`)].join(', ') %></small></p>
     <p class="actions"><a class="button small" href="/games/<%= m.game_id %>?match=<%= m.id %>"><%= t('Record my position') %></a></p>
   </div>
 <% }) %>

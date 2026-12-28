@@ -230,5 +230,6 @@
   "you played against {players} and your position is missing.": "has jugado contra {players} y falta tu puesto.",
   "Record my position": "Apuntar mi puesto",
   "Rivals: {before} changed to {after}": "Rivales: de {before} a {after}",
-  "nobody": "nadie"
+  "nobody": "nadie",
+  "Result recorded as a new match. Match {number} has the same players and your position is missing. If it is the same match, edit your result and choose match {number}.": "Resultado apuntado como partida nueva. La partida {number} tiene los mismos jugadores y falta tu puesto. Si es la misma, edita tu resultado y elige la partida {number}."
 }
