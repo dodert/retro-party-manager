@@ -3,7 +3,7 @@ import { createFailureLimiter } from '../auth.js';
 import { avatars } from '../avatars.js';
 import { UserError, notFound } from '../errors.js';
 import { setFlash } from '../flash.js';
-import { isLocked } from '../store.js';
+import { isLocked, isVotingOpen } from '../store.js';
 
 export function playerRoutes({ store, sessions, photos }) {
   const router = Router();
@@ -64,14 +64,31 @@ export function playerRoutes({ store, sessions, photos }) {
 
   router.get('/party', requirePlayer, (req, res) => {
     const { me, party } = res.locals;
+    if (party.status === 'voting') {
+      return res.render('player/voting', {
+        title: party.name,
+        games: store.listGames(party.id),
+        myVotes: store.listVotes(me.id),
+        // While voting is open the counts stay hidden, so that they do not influence anyone.
+        tally: isVotingOpen(party) ? null : store.votingSummary(party.id).tally,
+      });
+    }
     const summary = store.partySummary(party.id);
     res.render('player/home', {
       title: party.name,
       ...summary,
       myConflicts: summary.conflicts.filter((c) => c.results.some((r) => r.player_id === me.id)),
-      pendingMatches: party.is_open ? store.listPendingMatches(me.id) : [],
+      pendingMatches: party.status === 'open' ? store.listPendingMatches(me.id) : [],
       myOverall: summary.overall.find((row) => row.player.id === me.id),
     });
+  });
+
+  router.post('/votes', requirePlayer, (req, res) => {
+    const { me, t } = res.locals;
+    const count = store.setVotes(me, req.body?.games);
+    if (count) setFlash(req, res, 'ok', t('Vote saved!'));
+    else setFlash(req, res, 'warning', t('You have not voted for any game.'));
+    res.redirect(303, '/party');
   });
 
   router.get('/ranking', requirePlayer, (req, res) => {
@@ -91,12 +108,14 @@ export function playerRoutes({ store, sessions, photos }) {
 
   // Read again after the upload, which can be slow: the party may have been closed meanwhile.
   const requireOpen = (partyId) => {
-    if (!store.getParty(partyId).is_open) throw new UserError('The party is closed and no longer takes results.');
+    const { status } = store.getParty(partyId);
+    if (status === 'voting') throw new UserError('The party is still choosing its games and does not take results yet.');
+    if (status !== 'open') throw new UserError('The party is closed and no longer takes results.');
   };
 
   const loadGame = (req, res, next) => {
     const game = store.getGame(req.params.id);
-    if (game.party_id !== res.locals.party.id) throw notFound();
+    if (game.party_id !== res.locals.party.id || !game.is_selected) throw notFound();
     res.locals.game = game;
     next();
   };

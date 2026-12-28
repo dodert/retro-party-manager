@@ -5,7 +5,7 @@
   <% parties.forEach((p) => { %>
     <li><a href="/admin/parties/<%= p.id %>">
       <span class="game-name"><%= p.name %><small><%= [p.event_date && date(p.event_date), t('Players: {count}', { count: p.player_count }), t('Games: {count}', { count: p.game_count })].filter(Boolean).join(', ') %></small></span>
-      <span class="game-mine"><small><%= p.is_open ? t('Open') : t('Closed') %></small></span>
+      <span class="game-mine"><small><%= t(statusLabel(p)) %></small></span>
     </a></li>
   <% }) %>
 </ul>

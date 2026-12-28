@@ -54,6 +54,48 @@ document.querySelectorAll('[data-game-type]').forEach((fieldset) => {
   update();
 });
 
+document.querySelectorAll('[data-party-status]').forEach((fieldset) => {
+  const labels = fieldset.form.querySelectorAll('[data-voting-only]');
+  const update = () => {
+    const isVoting = fieldset.form.elements.status.value === 'voting';
+    labels.forEach((label) => {
+      const input = label.querySelector('input');
+      label.hidden = !isVoting;
+      input.disabled = !isVoting;
+      input.required = isVoting;
+    });
+  };
+  fieldset.addEventListener('change', update);
+  window.addEventListener('pageshow', update);
+  update();
+});
+
+// Voting: once every vote is used, the other games cannot be ticked.
+document.querySelectorAll('[data-votes]').forEach((fieldset) => {
+  const inputs = [...fieldset.querySelectorAll('input')];
+  const counter = fieldset.querySelector('[data-count]');
+  const update = () => {
+    const chosen = inputs.filter((input) => input.checked).length;
+    const isFull = chosen >= Number(fieldset.dataset.votes);
+    inputs.forEach((input) => { input.disabled = isFull && !input.checked; });
+    counter.hidden = false;
+    counter.textContent = counter.dataset.count.replace('{chosen}', chosen) + (isFull ? ` ${counter.dataset.full}` : '');
+  };
+  fieldset.addEventListener('change', update);
+  window.addEventListener('pageshow', update);
+  update();
+});
+
+// Lists where at least one option must be ticked. The disabled ones are ticked for good.
+document.querySelectorAll('[data-need-one]').forEach((fieldset) => {
+  const inputs = [...fieldset.querySelectorAll('input')];
+  const target = inputs.find((input) => !input.disabled);
+  const update = () => target?.setCustomValidity(inputs.some((input) => input.checked) ? '' : fieldset.dataset.needOne);
+  fieldset.addEventListener('change', update);
+  window.addEventListener('pageshow', update);
+  update();
+});
+
 // Choosing the rivals of a match: no more than its game allows, and at least one in a new match.
 document.querySelectorAll('[data-rivals]').forEach((fieldset) => {
   const { form } = fieldset;

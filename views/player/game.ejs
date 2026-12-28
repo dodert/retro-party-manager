@@ -2,7 +2,7 @@
 <h1><%= game.name %></h1>
 <p class="subtitle"><%= [game.platform, game.type === 'points' ? t('The highest score wins') : game.max_players === 2 ? t('Whoever wins most matches wins') : t('Your best position counts')].filter(Boolean).join('. ') %>.</p>
 <% conflicts.forEach((conflict) => { %><%- include('../partials/conflict', { conflict, isAdminArea: false }) %><% }) %>
-<% if (party.is_open) { %>
+<% if (party.status === 'open') { %>
   <form class="panel" method="post" action="/games/<%= game.id %>/results" enctype="multipart/form-data">
     <h2><%= t('Record a result') %></h2>
     <%- include('../partials/value-fields', { game, limit, players, matches, selectedMatch, playerId: me.id, result: null }) %>
@@ -28,7 +28,7 @@
           <strong><%= resultValue(game.type, r.value) %></strong>
           <span><% if (r.match_number) { %><%= t('Match {number}', { number: r.match_number }) %><% if (r.rivals.length) { %> <%= t('against {players}', { players: list(r.rivals) }) %><% } %>, <% } %><%= dateTime(r.created_at) %><% if (r.corrected_at) { %> (<%= r.last_changed_by === 'player' ? t('edited') : t('corrected by the admin') %>)<% } %></span>
           <% if (r.photo) { %><a href="/photos/<%= r.id %>"><%= t('View photo') %></a><% } %>
-          <a href="/results/<%= r.id %>"><%= party.is_open && !isLocked(r) ? t('Edit') : t('Details') %></a>
+          <a href="/results/<%= r.id %>"><%= party.status === 'open' && !isLocked(r) ? t('Edit') : t('Details') %></a>
         </li>
       <% }) %>
     </ul>

@@ -126,7 +126,7 @@ test('every admin page loads', async () => {
   const id = store.addResult({ game: smash, player: ana, value: '1', match: 'new', rivals: String(beto.id) });
   const admin = await adminBrowser();
   const root = `/admin/parties/${partyId}`;
-  for (const url of ['/admin', root, `${root}/players`, `${root}/games`, `${root}/ranking`, `${root}/settings`,
+  for (const url of ['/admin', root, `${root}/players`, `${root}/games`, `${root}/voting`, `${root}/ranking`, `${root}/settings`,
     `/admin/games/${smash.id}/results`, `/admin/games/${tetris.id}/results`, `/admin/results/${id}`]) {
     assert.equal((await admin.get(url)).status, 200, url);
   }
@@ -260,7 +260,7 @@ test('closing the party also stops the uploads in progress', async () => {
       }
       controller.enqueue(Buffer.from('--x\r\nContent-Disposition: form-data; name="value"'));
       await new Promise((resolve) => setTimeout(resolve, 100));
-      store.updateParty(partyId, { name: 'Party', isOpen: false });
+      store.updateParty(partyId, { name: 'Party', status: 'closed' });
       closed = true;
     },
   });
@@ -323,7 +323,7 @@ test('a closed party takes no results and nobody reaches the games of another pa
   const b = await playerBrowser(ana);
   assert.equal((await b.get(`/games/${store.listGames(otherId)[0].id}`)).status, 404);
 
-  store.updateParty(partyId, { name: 'Party', isOpen: false });
+  store.updateParty(partyId, { name: 'Party', status: 'closed' });
   await b.post(`/games/${tetris.id}/results`, form({ value: '10' }));
   assert.equal(store.partySummary(partyId).results.length, 0);
 });
@@ -395,7 +395,7 @@ test('a player can edit their own results and every change is recorded', async (
   assert.equal((await admin.get(previous)).type, 'image/jpeg');
   assert.equal((await b.get(previous)).status, 404);
 
-  store.updateParty(partyId, { name: 'Party', isOpen: false });
+  store.updateParty(partyId, { name: 'Party', status: 'closed' });
   await a.post(url, form({ value: '999' }), { from: url });
   assert.equal(store.getResult(id).value, 200);
 
@@ -610,4 +610,105 @@ test('the admin sees the matches that a single player has recorded, until a riva
   const [match] = store.listMatches(smash);
   store.addResult({ game: smash, player: beto, value: '2', match: String(match.id) });
   assert.doesNotMatch((await admin.get(page)).text, /un solo jugador|class="unconfirmed"/);
+});
+
+/** A deadline as the settings form sends it. */
+const inHours = (hours) => {
+  const date = new Date(Date.now() + hours * 3600_000);
+  return new Date(date - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+};
+const endVoting = () => db.prepare("UPDATE parties SET voting_ends_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(partyId);
+
+test('players vote until the deadline and the admin opens the party with the chosen games', async () => {
+  const admin = await adminBrowser();
+  const root = `/admin/parties/${partyId}`;
+  await admin.post(`${root}/settings`, { name: 'Party', status: 'voting', votingEndsAt: inHours(2), gamesToPlay: 1 }, { from: `${root}/settings` });
+  assert.equal(store.getParty(partyId).status, 'voting');
+
+  const player = await playerBrowser(ana);
+  let page = (await player.get('/party')).text;
+  assert.match(page, /Vota los juegos/);
+  assert.doesNotMatch(page, /votos/);
+  // As many votes as games will be played.
+  await player.post('/votes', new URLSearchParams([['games', tetris.id], ['games', smash.id]]));
+  assert.deepEqual(store.listVotes(ana.id), []);
+  await player.post('/votes', { games: smash.id });
+  await player.post('/votes', { games: tetris.id });
+  assert.deepEqual(store.listVotes(ana.id), [tetris.id]);
+
+  // No results while voting.
+  await player.post(`/games/${tetris.id}/results`, form({ value: '100' }));
+  assert.equal(store.partySummary(partyId).results.length, 0);
+  assert.match((await player.get('/party')).text, /todavía está eligiendo los juegos/);
+
+  page = (await admin.get(`${root}/voting`)).text;
+  assert.match(page, /Han votado 1 de 3/);
+  assert.match(page, /Falta: Beto y Cris/);
+
+  endVoting();
+  await player.post('/votes', { games: smash.id });
+  assert.deepEqual(store.listVotes(ana.id), [tetris.id]);
+  page = (await player.get('/party')).text;
+  assert.match(page, /Las votaciones han terminado/);
+  assert.match(page, /1 voto</);
+
+  await admin.post(`${root}/selection`, {}, { from: `${root}/voting` });
+  assert.equal(store.getParty(partyId).status, 'voting');
+  await admin.post(`${root}/selection`, { games: tetris.id }, { from: `${root}/voting` });
+  assert.equal(store.getParty(partyId).status, 'open');
+
+  page = (await player.get('/party')).text;
+  assert.match(page, /Tetris/);
+  assert.doesNotMatch(page, /Smash Bros/);
+  assert.equal((await player.get(`/games/${smash.id}`)).status, 404);
+  await player.post(`/games/${tetris.id}/results`, form({ value: '100' }));
+  assert.equal(store.partySummary(partyId).results.length, 1);
+  assert.match((await admin.get(`${root}/games`)).text, /No elegido para jugar/);
+
+  // A game with results stays even if it is not chosen.
+  await admin.post(`${root}/selection`, { games: smash.id }, { from: `${root}/voting` });
+  assert.deepEqual(store.partySummary(partyId).games.map((g) => g.name), ['Smash Bros', 'Tetris']);
+});
+
+test('voting needs a deadline in the future, but its settings can be saved once it has ended', () => {
+  const vote = (votingEndsAt) => store.updateParty(partyId, { name: 'Party', status: 'voting', votingEndsAt, gamesToPlay: 1 });
+  assert.throws(() => vote(''), /Choose when voting ends/);
+  assert.throws(() => vote('tomorrow'), /not valid/);
+  assert.throws(() => vote(inHours(-1)), /in the future/);
+  assert.throws(() => store.updateParty(partyId, { name: 'Party' }), /status/);
+  vote(inHours(1));
+  endVoting();
+  const ended = new Date('2020-01-01T00:00:00Z');
+  const unchanged = new Date(ended - ended.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  vote(unchanged);
+  store.updateParty(partyId, { name: 'Party', status: 'closed' });
+  assert.throws(() => vote(unchanged), /in the future/);
+});
+
+test('a player only votes for games of their own party', () => {
+  store.updateParty(partyId, { name: 'Party', status: 'voting', votingEndsAt: inHours(1), gamesToPlay: 2 });
+  const other = store.createParty({ name: 'Other' });
+  store.createGame(other, { name: 'Pong', type: 'points' });
+  assert.throws(() => store.setVotes(ana, [tetris.id, store.listGames(other)[0].id]), /no longer in the party/);
+  assert.deepEqual(store.listVotes(ana.id), []);
+});
+
+test('the most voted games are proposed, ties are pointed out and votes already used limit the settings', async () => {
+  store.createGame(partyId, { name: 'Pong', type: 'points' });
+  const vote = (gamesToPlay) =>
+    store.updateParty(partyId, { name: 'Party', status: 'voting', votingEndsAt: inHours(1), gamesToPlay });
+  for (const count of ['', '0', '1.5', '100']) assert.throws(() => vote(count), /between 1 and 99/);
+  vote('2');
+  store.setVotes(ana, [tetris.id, smash.id]);
+  assert.deepEqual(store.votingSummary(partyId).tiedAtCut, []);
+  assert.throws(() => vote('1'), /already voted for/);
+
+  const page = (await (await adminBrowser()).get(`/admin/parties/${partyId}/voting`)).text;
+  const ticked = [...page.matchAll(/name="games" value="(\d+)" checked/g)].map((m) => Number(m[1]));
+  assert.deepEqual(ticked, [smash.id, tetris.id]);
+
+  store.setVotes(ana, [tetris.id]);
+  assert.deepEqual(store.votingSummary(partyId).tiedAtCut.map((g) => g.name), ['Pong', 'Smash Bros']);
+  vote('5');
+  assert.deepEqual(store.votingSummary(partyId).tiedAtCut, []);
 });

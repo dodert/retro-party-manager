@@ -87,6 +87,21 @@ const MIGRATIONS = [
   ALTER TABLE result_changes ADD COLUMN old_rivals TEXT;
   ALTER TABLE result_changes ADD COLUMN new_rivals TEXT;
   `,
+  // Players vote for the games they want, and the admin then selects the ones that are played.
+  `
+  ALTER TABLE parties ADD COLUMN status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('voting', 'open', 'closed'));
+  UPDATE parties SET status = 'closed' WHERE is_open = 0;
+  ALTER TABLE parties DROP COLUMN is_open;
+  ALTER TABLE parties ADD COLUMN voting_ends_at TEXT;
+  ALTER TABLE parties ADD COLUMN games_to_play INTEGER;
+  ALTER TABLE games ADD COLUMN is_selected INTEGER NOT NULL DEFAULT 1;
+  CREATE TABLE votes (
+    player_id INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    PRIMARY KEY (player_id, game_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX votes_by_game ON votes (game_id);
+  `,
 ];
 
 export function openDb(dataDir) {

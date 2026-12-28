@@ -5,7 +5,7 @@
   <% games.forEach((game) => { %>
     <li class="panel">
       <h2><%= game.name %></h2>
-      <p class="subtitle"><%= [game.type === 'points' ? t('By points') : t('By position'), game.type === 'position' && t('{count} positions per match', { count: positionLimit(game) }), game.platform].filter(Boolean).join(', ') %></p>
+      <p class="subtitle"><%= [game.type === 'points' ? t('By points') : t('By position'), game.type === 'position' && t('{count} positions per match', { count: positionLimit(game) }), game.platform, !game.is_selected && t('Not chosen to play')].filter(Boolean).join(', ') %></p>
       <details>
         <summary><%= t('Edit or delete') %></summary>
         <form method="post" action="/admin/games/<%= game.id %>">

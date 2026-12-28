@@ -1,0 +1,39 @@
+<%- include('top', { section: 'games' }) %>
+<a class="player profile" href="/avatar">
+  <%- include('../partials/avatar', { player: me }) %>
+  <span><strong><%= me.name %></strong><small><%= t('Change avatar') %></small></span>
+</a>
+<% if (tally) { %>
+  <h1><%= t('Voting ended') %></h1>
+  <p class="subtitle"><%= t('The party organiser is choosing the games.') %></p>
+  <ul class="tally">
+    <% tally.forEach(({ game, voters }) => { %>
+      <li>
+        <span class="vote-game"><strong><%= game.name %></strong><% if (myVotes.includes(game.id)) { %><small><%= t('You voted for it') %></small><% } %></span>
+        <span class="vote-count"><%= voters.length === 1 ? t('1 vote') : t('{count} votes', { count: voters.length }) %></span>
+        <progress value="<%= voters.length %>" max="<%= Math.max(1, tally[0].voters.length) %>" aria-hidden="true"></progress>
+      </li>
+    <% }) %>
+  </ul>
+<% } else { %>
+  <h1><%= t('Vote for the games') %></h1>
+  <p class="subtitle"><%= t('You can vote for up to {max} games and change your vote until {time}.', { max: party.games_to_play, time: dateTime(party.voting_ends_at) }) %></p>
+  <% if (!games.length) { %>
+    <p class="empty"><%= t('There are no games to vote for yet.') %></p>
+  <% } else { %>
+    <form method="post" action="/votes">
+      <fieldset data-votes="<%= party.games_to_play %>">
+        <legend class="visually-hidden"><%= t('Games') %></legend>
+        <p class="votes-left" data-count="<%= t('{chosen} of {max} chosen.', { max: party.games_to_play }) %>" data-full="<%= t('To change, untick a game.') %>" role="status" hidden></p>
+        <% games.forEach((game) => { %>
+          <label class="choice">
+            <input type="checkbox" name="games" value="<%= game.id %>" <%= myVotes.includes(game.id) ? 'checked' : '' %>>
+            <span><strong><%= game.name %></strong><small><%= [game.type === 'points' ? t('By points') : t('By position'), game.platform].filter(Boolean).join(', ') %></small></span>
+          </label>
+        <% }) %>
+      </fieldset>
+      <button class="primary"><%= myVotes.length ? t('Change my vote') : t('Vote') %></button>
+    </form>
+  <% } %>
+<% } %>
+<%- include('bottom') %>

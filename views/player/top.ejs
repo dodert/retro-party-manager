@@ -10,4 +10,4 @@
   </header>
   <main>
     <%- include('../partials/flash') %>
-    <% if (!party.is_open) { %><p class="notice"><%= t('The party is closed. You can see the results, but not record more.') %></p><% } %>
+    <% if (party.status === 'closed') { %><p class="notice"><%= t('The party is closed. You can see the results, but not record more.') %></p><% } %>
