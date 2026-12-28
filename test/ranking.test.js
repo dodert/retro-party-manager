@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { findConflicts, overallPoints, rankGame, rankOverall } from '../src/ranking.js';
+import { findConflicts, findUnconfirmed, overallPoints, rankGame, rankOverall } from '../src/ranking.js';
 
 const players = ['Ana', 'Beto', 'Cris', 'Dani'].map((name, i) => ({ id: i + 1, name }));
 const result = (game_id, player_id, value, match_id = null) => ({ game_id, player_id, value, match_id });
@@ -57,4 +57,9 @@ test('there is a conflict only with the same position in the same match', () => 
   ]);
   assert.equal(conflicts.length, 1);
   assert.deepEqual(conflicts[0].results.map((r) => r.player_id), [1, 2]);
+});
+
+test('a match is unconfirmed while a single player has recorded it', () => {
+  const alone = result(1, 1, 1, 7);
+  assert.deepEqual(findUnconfirmed([alone, result(1, 1, 1, 8), result(1, 2, 2, 8), result(2, 3, 500)]), [alone]);
 });

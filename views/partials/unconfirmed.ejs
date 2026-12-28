@@ -1,0 +1,15 @@
+<%# unconfirmed %>
+<% if (unconfirmed.length) { %>
+  <details class="notice">
+    <summary><%= t('Matches recorded by a single player: {count}', { count: unconfirmed.length }) %></summary>
+    <p><%= t('They count in the ranking, but no rival has recorded their position yet.') %></p>
+    <ul class="unconfirmed-list">
+      <% unconfirmed.forEach((r) => { %>
+        <li>
+          <a href="/admin/results/<%= r.id %>"><%= t('{game}, match {number}:', { game: r.game_name, number: r.match_number }) %> <%= r.player_name %> <%= ordinal(r.value) %></a>
+          <small><%= r.rivals.length ? t('Missing: {players}', { players: list(r.rivals) }) : t('No rivals chosen') %></small>
+        </li>
+      <% }) %>
+    </ul>
+  </details>
+<% } %>

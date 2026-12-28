@@ -77,3 +77,11 @@ export function findConflicts(results) {
       results: group,
     }));
 }
+
+/** Results of the matches where nobody else has recorded a position, so no rival has backed them. */
+export function findUnconfirmed(results) {
+  const inMatches = results.filter((result) => result.match_id !== null);
+  const counts = new Map();
+  for (const { match_id: id } of inMatches) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return inMatches.filter((result) => counts.get(result.match_id) === 1);
+}

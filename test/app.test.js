@@ -561,3 +561,18 @@ test('a player cannot change a result after the admin corrects it', async () => 
   await admin.post(`/admin/results/${id}`, { value: '20' });
   assert.equal(store.getResult(id).value, 20);
 });
+
+test('the admin sees the matches that a single player has recorded, until a rival records theirs', async () => {
+  const [a, admin] = [await playerBrowser(ana), await adminBrowser()];
+  const page = `/admin/parties/${partyId}`;
+  store.addResult({ game: smash, player: ana, value: '1', match: 'new', rivals: String(beto.id) });
+  const marked = (await admin.get(page)).text;
+  assert.match(marked, /Partidas apuntadas por un solo jugador: 1/);
+  assert.match(marked, /Falta: Beto/);
+  assert.match(marked, /<li class="unconfirmed">/);
+  assert.doesNotMatch((await a.get('/party')).text, /un solo jugador/);
+
+  const [match] = store.listMatches(smash);
+  store.addResult({ game: smash, player: beto, value: '2', match: String(match.id) });
+  assert.doesNotMatch((await admin.get(page)).text, /un solo jugador|class="unconfirmed"/);
+});
