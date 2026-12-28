@@ -5,6 +5,7 @@ import path from 'node:path';
 import test, { after, before, beforeEach } from 'node:test';
 import sharp from 'sharp';
 import { createApp } from '../src/app.js';
+import { avatars } from '../src/avatars.js';
 import { loadConfig } from '../src/config.js';
 
 const env = { ADMIN_USER: 'boss', ADMIN_PASSWORD: 'a-long-password', TRUST_PROXY: '1' };
@@ -410,4 +411,37 @@ test('the rivals of a match can be edited, except those who have recorded, and t
   await a.post(url, form({ value: '1', match: match.id, rivals: beto.id }), { from: url });
   assert.match((await a.get(url)).text, /Cris ya ha apuntado su puesto/);
   assert.deepEqual(store.getResult(id).rivals, ['Cris']);
+});
+
+test('a player chooses an avatar and it is shown in the rankings', async () => {
+  const b = await playerBrowser(ana);
+  const picker = await b.get('/avatar');
+  assert.equal(picker.status, 200);
+  assert.match(picker.text, /Fantasma/);
+  assert.equal(picker.text.match(/ checked>/g).length, 1);
+
+  assert.equal((await b.post('/avatar', { avatar: 'ghost' }, { from: '/avatar' })).location, '/party');
+  assert.equal(store.getPlayer(ana.id).avatar, 'ghost');
+  store.setAvatar(beto.id, 'owl');
+  const other = await playerBrowser(beto);
+  assert.match((await other.get('/ranking')).text, /\/avatars\/ghost\.svg/);
+
+  assert.equal((await b.post('/avatar', { avatar: '../x' }, { from: '/avatar' })).location, '/avatar');
+  assert.match((await b.get('/avatar')).text, /Elige un avatar\./);
+  assert.equal(store.getPlayer(ana.id).avatar, 'ghost');
+  assert.equal((await browser().post('/avatar', { avatar: 'owl' })).location, '/');
+
+  const copy = store.createParty({ name: 'Next', copyFrom: partyId, copyPlayers: true });
+  assert.deepEqual(store.listPlayers(copy).map((p) => p.avatar), ['ghost', 'owl', null]);
+});
+
+test('every avatar is a complete drawing', async () => {
+  for (const { id } of avatars) {
+    const res = await browser().get(`/avatars/${id}.svg`);
+    assert.equal(res.type, 'image/svg+xml; charset=utf-8', id);
+    assert.doesNotMatch(res.text, /undefined/, id);
+    const { width, height } = await sharp(Buffer.from(res.text)).metadata();
+    assert.deepEqual([width, height], [16, 16], id);
+  }
+  assert.equal((await browser().get('/avatars/nope.svg')).status, 404);
 });

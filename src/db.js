@@ -71,6 +71,9 @@ const MIGRATIONS = [
   );
   CREATE INDEX result_changes_by_result ON result_changes (result_id);
   `,
+  `
+  ALTER TABLE players ADD COLUMN avatar TEXT;
+  `,
   // Who plays each match, whether or not they have recorded their position yet.
   `
   CREATE TABLE match_players (

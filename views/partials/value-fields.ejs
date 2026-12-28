@@ -44,6 +44,7 @@
       <% candidates.forEach((p) => { %>
         <label class="choice">
           <input type="<%= limit === 2 ? 'radio' : 'checkbox' %>" name="rivals" value="<%= p.id %>" <%= chosenRivals.some((c) => c.id === p.id) ? 'checked' : '' %>>
+          <%- include('avatar', { player: p }) %>
           <span><%= p.name %></span>
         </label>
       <% }) %>

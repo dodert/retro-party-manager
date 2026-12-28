@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { createFailureLimiter } from '../auth.js';
+import { avatars } from '../avatars.js';
 import { UserError, notFound } from '../errors.js';
 import { setFlash } from '../flash.js';
 
@@ -74,6 +75,17 @@ export function playerRoutes({ store, sessions, photos }) {
 
   router.get('/ranking', requirePlayer, (req, res) => {
     res.render('player/ranking', { title: res.locals.t('Ranking'), ...store.partySummary(res.locals.party.id) });
+  });
+
+  router.get('/avatar', requirePlayer, (req, res) => {
+    res.render('player/avatar', { title: res.locals.t('Choose your avatar'), avatars });
+  });
+
+  router.post('/avatar', requirePlayer, (req, res) => {
+    const { me, t } = res.locals;
+    store.setAvatar(me.id, req.body?.avatar);
+    setFlash(req, res, 'ok', t('Avatar saved.'));
+    res.redirect(303, '/party');
   });
 
   const loadGame = (req, res, next) => {

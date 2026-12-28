@@ -11,6 +11,7 @@ test('a database from the first version is upgraded and keeps its data', () => {
   db.exec(`
     DROP TABLE result_changes;
     DROP TABLE match_players;
+    ALTER TABLE players DROP COLUMN avatar;
     INSERT INTO parties (name, created_at) VALUES ('Old', '2026-12-27');
     INSERT INTO players (party_id, name, code, token, created_at) VALUES (1, 'Ana', 'A', 'A', '2026-12-27');
     INSERT INTO games (party_id, name, type, created_at) VALUES (1, 'Smash Bros', 'position', '2026-12-27');
