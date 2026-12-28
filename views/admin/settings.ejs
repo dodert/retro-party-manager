@@ -11,7 +11,7 @@
   </fieldset>
   <label data-voting-only>
     <%= t('Games that will be played') %>
-    <small><%= t('Each player can vote for up to this many games.') %></small>
+    <small><%= t('Players sort all the games by preference and see how many will be chosen.') %></small>
     <input type="number" name="gamesToPlay" min="1" max="99" value="<%= party.games_to_play ?? '' %>">
   </label>
   <label data-voting-only>

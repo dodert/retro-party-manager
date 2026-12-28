@@ -70,20 +70,54 @@ document.querySelectorAll('[data-party-status]').forEach((fieldset) => {
   update();
 });
 
-// Voting: once every vote is used, the other games cannot be ticked.
-document.querySelectorAll('[data-votes]').forEach((fieldset) => {
-  const inputs = [...fieldset.querySelectorAll('input')];
-  const counter = fieldset.querySelector('[data-count]');
-  const update = () => {
-    const chosen = inputs.filter((input) => input.checked).length;
-    const isFull = chosen >= Number(fieldset.dataset.votes);
-    inputs.forEach((input) => { input.disabled = isFull && !input.checked; });
-    counter.hidden = false;
-    counter.textContent = counter.dataset.count.replace('{chosen}', chosen) + (isFull ? ` ${counter.dataset.full}` : '');
+// Voting: the games voted go first, in order, and buttons replace the lists of positions.
+document.querySelectorAll('[data-ballot]').forEach((ballot) => {
+  const items = [...ballot.children];
+  const selectOf = (item) => item.querySelector('select');
+  const button = (item, move) => item.querySelector(`[data-move="${move}"]`);
+  let voted = [];
+
+  const show = () => {
+    ballot.append(...voted, ...items.filter((item) => !voted.includes(item)));
+    items.forEach((item) => {
+      const index = voted.indexOf(item);
+      const isVoted = index >= 0;
+      selectOf(item).value = isVoted ? index + 1 : '';
+      item.classList.toggle('is-voted', isVoted);
+      const position = item.querySelector('[data-position]');
+      position.hidden = !isVoted;
+      position.textContent = index + 1;
+      button(item, 'add').hidden = isVoted;
+      ['up', 'down', 'remove'].forEach((move) => { button(item, move).hidden = !isVoted; });
+      button(item, 'up').disabled = index === 0;
+      button(item, 'down').disabled = index === voted.length - 1;
+    });
   };
-  fieldset.addEventListener('change', update);
-  window.addEventListener('pageshow', update);
-  update();
+  const read = () => {
+    voted = items.filter((item) => selectOf(item).value).sort((a, b) => selectOf(a).value - selectOf(b).value);
+    show();
+  };
+
+  ballot.addEventListener('click', (event) => {
+    const { move } = event.target.closest('[data-move]')?.dataset ?? {};
+    if (!move) return;
+    const item = event.target.closest('li');
+    const index = voted.indexOf(item);
+    if (index >= 0) voted.splice(index, 1);
+    if (move === 'add') voted.push(item);
+    if (move === 'up') voted.splice(index - 1, 0, item);
+    if (move === 'down') voted.splice(index + 1, 0, item);
+    show();
+    // Moving an element loses the focus, and its button may no longer be available.
+    [move, 'up', 'down', 'add'].map((name) => button(item, name)).find((b) => !b.hidden && !b.disabled)?.focus({ preventScroll: true });
+  });
+
+  items.forEach((item) => {
+    selectOf(item).hidden = true;
+    item.querySelector('.ballot-actions').hidden = false;
+  });
+  window.addEventListener('pageshow', read);
+  read();
 });
 
 // Lists where at least one option must be ticked. The disabled ones are ticked for good.

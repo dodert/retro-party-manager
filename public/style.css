@@ -206,7 +206,13 @@ button:disabled { opacity: .6; cursor: default; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Voting */
-.votes-left { position: sticky; top: 0; z-index: 1; margin: 0 0 .5rem; padding: .5rem 0; color: var(--yellow); background: var(--bg); }
+.ballot { list-style: none; margin: 0 0 1.25rem; padding: 0; display: grid; gap: .375rem; }
+.ballot li { display: flex; align-items: center; gap: .625rem; padding: .625rem .75rem; background: var(--panel); border: 2px solid transparent; }
+.ballot .is-voted { border-color: var(--yellow); }
+.ballot-position { font: .875rem/1 var(--pixel); color: var(--yellow); min-width: 1.75rem; }
+.ballot-actions { display: flex; gap: .25rem; }
+.ballot-actions button { min-width: 2.75rem; padding: .5rem; }
+.ballot select { width: auto; margin: 0; }
 .vote-game { flex: 1; min-width: 0; }
 .vote-count { color: var(--yellow); white-space: nowrap; }
 .tally { display: grid; gap: .5rem; }

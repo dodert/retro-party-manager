@@ -5,6 +5,18 @@ import { UserError, notFound } from '../errors.js';
 import { setFlash } from '../flash.js';
 import { isLocked, isVotingOpen } from '../store.js';
 
+/** Games voted in a form, most wanted first. Its fields are `position-<game id>`, empty if not voted. */
+function readBallot(body) {
+  const votes = Object.entries(body)
+    .filter(([name, value]) => /^position-\d+$/.test(name) && value)
+    .map(([name, value]) => ({ gameId: Number(name.slice('position-'.length)), position: Number(value) }))
+    .sort((a, b) => a.position - b.position);
+  if (votes.some((vote, i) => !Number.isInteger(vote.position) || vote.position === votes[i - 1]?.position)) {
+    throw new UserError('Give each game a different position.');
+  }
+  return votes.map((vote) => vote.gameId);
+}
+
 export function playerRoutes({ store, sessions, photos }) {
   const router = Router();
   const limiter = createFailureLimiter({ max: 20, windowMs: 10 * 60 * 1000 });
@@ -85,8 +97,9 @@ export function playerRoutes({ store, sessions, photos }) {
 
   router.post('/votes', requirePlayer, (req, res) => {
     const { me, t } = res.locals;
-    const count = store.setVotes(me, req.body?.games);
-    if (count) setFlash(req, res, 'ok', t('Vote saved!'));
+    const gameIds = readBallot(req.body ?? {});
+    store.setVotes(me, gameIds);
+    if (gameIds.length) setFlash(req, res, 'ok', t('Vote saved!'));
     else setFlash(req, res, 'warning', t('You have not voted for any game.'));
     res.redirect(303, '/party');
   });

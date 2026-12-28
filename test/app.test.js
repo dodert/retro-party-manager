@@ -629,12 +629,15 @@ test('players vote until the deadline and the admin opens the party with the cho
   const player = await playerBrowser(ana);
   let page = (await player.get('/party')).text;
   assert.match(page, /Vota los juegos/);
-  assert.doesNotMatch(page, /votos/);
-  // As many votes as games will be played.
-  await player.post('/votes', new URLSearchParams([['games', tetris.id], ['games', smash.id]]));
-  assert.deepEqual(store.listVotes(ana.id), []);
-  await player.post('/votes', { games: smash.id });
-  await player.post('/votes', { games: tetris.id });
+  assert.match(page, /Solo se jugará 1 juego/);
+  assert.doesNotMatch(page, /pts/);
+  const vote = (tetrisPosition, smashPosition) =>
+    player.post('/votes', { [`position-${tetris.id}`]: tetrisPosition, [`position-${smash.id}`]: smashPosition });
+  await vote('2', '1');
+  assert.deepEqual(store.listVotes(ana.id), [smash.id, tetris.id]);
+  await vote('1', '1');
+  assert.deepEqual(store.listVotes(ana.id), [smash.id, tetris.id]);
+  await vote('1', '');
   assert.deepEqual(store.listVotes(ana.id), [tetris.id]);
 
   // No results while voting.
@@ -647,11 +650,12 @@ test('players vote until the deadline and the admin opens the party with the cho
   assert.match(page, /Falta: Beto y Cris/);
 
   endVoting();
-  await player.post('/votes', { games: smash.id });
+  await vote('', '1');
   assert.deepEqual(store.listVotes(ana.id), [tetris.id]);
   page = (await player.get('/party')).text;
   assert.match(page, /Las votaciones han terminado/);
-  assert.match(page, /1 voto</);
+  assert.match(page, /Tu opción número 1/);
+  assert.match(page, /2 pts</);
 
   await admin.post(`${root}/selection`, {}, { from: `${root}/voting` });
   assert.equal(store.getParty(partyId).status, 'voting');
@@ -694,24 +698,33 @@ test('a player only votes for games of their own party', () => {
   assert.deepEqual(store.listVotes(ana.id), []);
 });
 
-test('the most voted games are proposed, ties are pointed out and votes already used limit the settings', async () => {
+test('votes count by preference, the best games are proposed and ties are pointed out', async () => {
   store.createGame(partyId, { name: 'Pong', type: 'points' });
-  const vote = (gamesToPlay) =>
+  const pong = store.listGames(partyId).find((g) => g.name === 'Pong');
+  const cris = store.listPlayers(partyId)[2];
+  const open = (gamesToPlay) =>
     store.updateParty(partyId, { name: 'Party', status: 'voting', votingEndsAt: inHours(1), gamesToPlay });
-  for (const count of ['', '0', '1.5', '100']) assert.throws(() => vote(count), /between 1 and 99/);
-  vote('2');
-  store.setVotes(ana, [tetris.id, smash.id]);
-  assert.deepEqual(store.votingSummary(partyId).tiedAtCut, []);
-  assert.throws(() => vote('1'), /already voted for/);
+  const points = () => store.votingSummary(partyId).tally.map((row) => [row.game.name, row.points]);
+  const tied = () => store.votingSummary(partyId).tiedAtCut.map((g) => g.name);
+  for (const count of ['', '0', '1.5', '100']) assert.throws(() => open(count), /between 1 and 99/);
+
+  open('1');
+  assert.deepEqual(tied(), []); // Nobody has voted yet.
+  store.setVotes(ana, [tetris.id, pong.id, smash.id]);
+  store.setVotes(beto, [pong.id, tetris.id]);
+  assert.deepEqual(points(), [['Pong', 5], ['Tetris', 5], ['Smash Bros', 1]]);
+  assert.deepEqual(tied(), ['Pong', 'Tetris']);
+  store.setVotes(cris, [tetris.id]);
+  assert.deepEqual(points(), [['Tetris', 8], ['Pong', 5], ['Smash Bros', 1]]);
+  assert.deepEqual(tied(), []);
 
   const page = (await (await adminBrowser()).get(`/admin/parties/${partyId}/voting`)).text;
-  const ticked = [...page.matchAll(/name="games" value="(\d+)" checked/g)].map((m) => Number(m[1]));
-  assert.deepEqual(ticked, [smash.id, tetris.id]);
+  assert.deepEqual([...page.matchAll(/name="games" value="(\d+)" checked/g)].map((m) => Number(m[1])), [tetris.id]);
+  assert.match(page, /Ana \(1\.º\), Cris \(1\.º\), Beto \(2\.º\)/);
 
-  store.setVotes(ana, [tetris.id]);
-  assert.deepEqual(store.votingSummary(partyId).tiedAtCut.map((g) => g.name), ['Pong', 'Smash Bros']);
-  vote('5');
-  assert.deepEqual(store.votingSummary(partyId).tiedAtCut, []);
+  // Deleting a game moves up the ones below it.
+  store.deleteGame(tetris.id);
+  assert.deepEqual(points(), [['Pong', 4], ['Smash Bros', 1]]);
 });
 
 test('scripts and styles have an address that changes with their content', async () => {

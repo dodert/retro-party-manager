@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { isAvatar } from './avatars.js';
 import { UserError, notFound } from './errors.js';
-import { findConflicts, findUnconfirmed, rankGame, rankOverall } from './ranking.js';
+import { findConflicts, findUnconfirmed, rankGame, rankOverall, votePoints } from './ranking.js';
 import { SAMPLE_GAMES } from './sample-games.js';
 
 // No 0/O/Q, 1/I/L or U: easy to read aloud and to type on a phone.
@@ -127,31 +127,23 @@ export function createStore(db) {
     return Number(partyId);
   });
 
-  /**
-   * The deadline and the number of games are only read, and required, when the status is 'voting'.
-   * Each player has as many votes as games will be played.
-   */
+  /** The deadline and the number of games are only read, and required, when the status is 'voting'. */
   const updateParty = tx((id, { name, date, status, votingEndsAt, gamesToPlay }) => {
     if (!['voting', 'open', 'closed'].includes(status)) throw new UserError('Choose the status of the party.');
     const party = getParty(id);
     let deadline = party.voting_ends_at;
-    let votes = party.games_to_play;
+    let gameCount = party.games_to_play;
     if (status === 'voting') {
       deadline = cleanDeadline(votingEndsAt);
       const isUnchanged = party.status === 'voting' && deadline === party.voting_ends_at;
       if (!isUnchanged && deadline <= now()) throw new UserError('Voting must end in the future.');
-      votes = Number(gamesToPlay);
-      if (!Number.isInteger(votes) || votes < 1 || votes > 99) {
+      gameCount = Number(gamesToPlay);
+      if (!Number.isInteger(gameCount) || gameCount < 1 || gameCount > 99) {
         throw new UserError('The number of games to play must be between 1 and 99.');
-      }
-      const { most } = get(`SELECT MAX(n) AS most FROM (SELECT COUNT(*) AS n FROM votes v
-        JOIN players p ON p.id = v.player_id WHERE p.party_id = ? GROUP BY v.player_id)`, id);
-      if (most > votes) {
-        throw new UserError('Someone has already voted for {count} games, so there cannot be fewer.', { params: { count: most } });
       }
     }
     run('UPDATE parties SET name = ?, event_date = ?, status = ?, voting_ends_at = ?, games_to_play = ? WHERE id = ?',
-      cleanName(name), cleanDate(date), status, deadline, votes, id);
+      cleanName(name), cleanDate(date), status, deadline, gameCount, id);
   });
 
   // Deletions return the photo files that are no longer referenced.
@@ -261,44 +253,46 @@ export function createStore(db) {
 
   // Voting
 
+  /** Games a player has voted for, from the most to the least wanted. */
   const listVotes = (playerId) =>
-    db.prepare('SELECT game_id FROM votes WHERE player_id = ?').pluck().all(playerId);
+    db.prepare('SELECT game_id FROM votes WHERE player_id = ? ORDER BY position').pluck().all(playerId);
 
-  /** Replaces the votes of a player. An empty choice withdraws them. */
-  const setVotes = tx((player, input) => {
-    const party = getParty(player.party_id);
-    if (!isVotingOpen(party)) throw new UserError('Voting has ended.');
+  /** Replaces the votes of a player with these games, the most wanted first. An empty list withdraws them. */
+  const setVotes = tx((player, gameIds) => {
+    if (!isVotingOpen(getParty(player.party_id))) throw new UserError('Voting has ended.');
     const partyGames = new Set(listGames(player.party_id).map((g) => g.id));
-    const chosen = new Set([input].flat().filter(Boolean).map(Number));
-    if ([...chosen].some((id) => !partyGames.has(id))) throw new UserError('One of the games is no longer in the party. Vote again.');
-    if (chosen.size > party.games_to_play) {
-      throw new UserError('You can vote for up to {max} games.', { params: { max: party.games_to_play } });
-    }
+    if (gameIds.some((id) => !partyGames.has(id))) throw new UserError('One of the games is no longer in the party. Vote again.');
     run('DELETE FROM votes WHERE player_id = ?', player.id);
-    chosen.forEach((id) => run('INSERT INTO votes (player_id, game_id) VALUES (?, ?)', player.id, id));
-    return chosen.size;
+    gameIds.forEach((id, i) =>
+      run('INSERT INTO votes (player_id, game_id, position) VALUES (?, ?, ?)', player.id, id, i + 1));
   });
 
-  /** Every game of the party with who has voted for it, most voted first, and who has not voted. */
+  /** Every game of the party with its points and who has voted for it, best first, and who has not voted. */
   function votingSummary(partyId) {
-    const players = listPlayers(partyId);
-    const votes = all('SELECT v.* FROM votes v JOIN games g ON g.id = v.game_id WHERE g.party_id = ?', partyId);
+    const games = listGames(partyId);
+    const ballots = listPlayers(partyId).map((player) => ({ player, gameIds: listVotes(player.id) }));
     const withResults = new Set(db.prepare('SELECT DISTINCT game_id FROM results').pluck().all());
-    const tally = listGames(partyId).map((game) => ({
-      game,
-      voters: players.filter((p) => votes.some((v) => v.game_id === game.id && v.player_id === p.id)),
-      hasResults: withResults.has(game.id),
-    }));
+    const tally = games.map((game) => {
+      const voters = ballots.filter((b) => b.gameIds.includes(game.id))
+        .map((b) => ({ name: b.player.name, position: b.gameIds.indexOf(game.id) + 1 }))
+        .sort((a, b) => a.position - b.position);
+      return {
+        game,
+        voters,
+        points: voters.reduce((sum, voter) => sum + votePoints(voter.position, games.length), 0),
+        hasResults: withResults.has(game.id),
+      };
+    });
     // The sort is stable, so ties stay in alphabetical order.
-    tally.sort((a, b) => b.voters.length - a.voters.length);
+    tally.sort((a, b) => b.points - a.points);
     const { games_to_play: count } = getParty(partyId);
     const [last, next] = [tally[count - 1], tally[count]];
+    const isTied = next && last.points === next.points && tally[0].points > 0;
     return {
       tally,
       // The votes do not decide which of these games is the last one to be played.
-      tiedAtCut: next && last.voters.length === next.voters.length
-        ? tally.filter((row) => row.voters.length === last.voters.length).map((row) => row.game) : [],
-      missingVoters: players.filter((p) => !votes.some((v) => v.player_id === p.id)),
+      tiedAtCut: isTied ? tally.filter((row) => row.points === last.points).map((row) => row.game) : [],
+      missingVoters: ballots.filter((b) => !b.gameIds.length).map((b) => b.player),
     };
   }
 

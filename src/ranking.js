@@ -6,6 +6,14 @@ export function overallPoints(rank, playerCount) {
   return (100 * (playerCount - rank + 1)) / playerCount;
 }
 
+/**
+ * Points that a vote gives to a game: as many as games are in the party for the first of the list,
+ * one less for each next position, and at least 1 for the last one.
+ */
+export function votePoints(position, gameCount) {
+  return gameCount - position + 1;
+}
+
 // Avoids treating equal totals as different because of floating point sums.
 const round = (n) => Math.round(n * 1e6) / 1e6;
 
