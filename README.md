@@ -14,7 +14,18 @@ The image is published to `ghcr.io/dodert/retro-party-manager:latest` every time
 3. **Point your domain** to the container port with your reverse proxy and turn on HTTPS. The proxy must keep the `Host` header, send `X-Forwarded-For` and `X-Forwarded-Proto`, and allow 20 MB uploads.
 4. Open `https://your-domain/admin`.
 
+To update, pull the image again and recreate the container. The bottom of the admin pages shows the version in use, which is the start of its [commit](https://github.com/dodert/retro-party-manager/commits/main).
+
 With Docker Compose: copy `.env.example` to `.env`, fill it in and run `docker compose up -d`.
+
+### Pre-release images
+
+To try a branch before merging it, go to **Actions > CI > Run workflow** on GitHub, choose the branch and run it. If the tests pass, it publishes two tags of `ghcr.io/dodert/retro-party-manager`:
+
+- `pre-release`: always the last branch built, whichever it is.
+- `pre-release-<branch>`: the last build of that branch, with any character that is not a letter, number, `.`, `_` or `-` replaced by `-`. For example, `feature/voting` becomes `pre-release-feature-voting`.
+
+Run a pre-release in a second container, with its own port and **its own data folder**. A pre-release can change the database in ways that the stable version does not understand.
 
 ### Variables
 

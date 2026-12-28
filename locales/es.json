@@ -283,5 +283,6 @@
   "You can vote for up to {max} games and change your vote until {time}.": "Puedes votar hasta {max} juegos y cambiar tu voto hasta el {time}.",
   "To change, untick a game.": "Para cambiar, desmarca un juego.",
   "The {count} most voted are ticked. You can change them.": "Están marcados los {count} más votados. Puedes cambiarlos.",
-  "Tied for the last place: {games}.": "Empate por la última plaza: {games}."
+  "Tied for the last place: {games}.": "Empate por la última plaza: {games}.",
+  "Version {version}": "Versión {version}"
 }

@@ -1,5 +1,6 @@
 import path from 'node:path';
 import express from 'express';
+import { assetsPath } from './assets.js';
 import { cookieOptions, createSessions, readCookie, rejectCrossSite } from './auth.js';
 import { avatarOf, avatarSvg } from './avatars.js';
 import { openDb } from './db.js';
@@ -12,6 +13,7 @@ import { playerRoutes } from './routes/player.js';
 import { createStore, isLocked, isVotingOpen, statusLabel } from './store.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
+const PUBLIC = path.join(ROOT, 'public');
 const FONTS = path.join(ROOT, 'node_modules/@fontsource');
 
 const CSP = [
@@ -44,7 +46,8 @@ export function createApp(config) {
   app.set('trust proxy', config.trustProxy);
   app.set('view engine', 'ejs');
   app.set('views', path.join(ROOT, 'views'));
-  Object.assign(app.locals, { code: formatCode, languages: LANGUAGES, avatarOf, isLocked, isVotingOpen, statusLabel, dateTimeInput });
+  const assets = assetsPath(PUBLIC);
+  Object.assign(app.locals, { assets, version: config.version, code: formatCode, languages: LANGUAGES, avatarOf, isLocked, isVotingOpen, statusLabel, dateTimeInput });
 
   app.use((req, res, next) => {
     res.set({
@@ -65,7 +68,9 @@ export function createApp(config) {
     db.prepare('SELECT 1').get();
     res.type('text').send('ok');
   });
-  app.use(express.static(path.join(ROOT, 'public'), { maxAge: '1h' }));
+  // In development the files change while the server runs, so they are always checked again.
+  const isRelease = config.version !== 'dev';
+  app.use(assets, express.static(PUBLIC, { maxAge: isRelease ? '1y' : 0, immutable: isRelease, index: false }));
   app.get('/avatars/:id.svg', (req, res, next) => {
     const svg = avatarSvg(req.params.id);
     if (!svg) return next();

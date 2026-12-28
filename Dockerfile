@@ -7,7 +7,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY . .
 
-ENV NODE_ENV=production DATA_DIR=/data PORT=3000
+ARG APP_VERSION=dev
+ENV NODE_ENV=production DATA_DIR=/data PORT=3000 APP_VERSION=$APP_VERSION
 VOLUME /data
 EXPOSE 3000
 
