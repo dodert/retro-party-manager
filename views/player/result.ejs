@@ -6,7 +6,7 @@
 <% } %>
 <% if (party.is_open && !isLocked(result)) { %>
   <form class="panel" method="post" action="/results/<%= result.id %>" enctype="multipart/form-data">
-    <%- include('../partials/value-fields', { game, limit, matches, playerId: me.id, result }) %>
+    <%- include('../partials/value-fields', { game, limit, players, matches, playerId: me.id, result }) %>
     <% if (result.photo) { %>
       <a href="/photos/<%= result.id %>"><img class="photo" src="/photos/<%= result.id %>" alt="<%= t('Photo by {name}', { name: me.name }) %>"></a>
     <% } %>

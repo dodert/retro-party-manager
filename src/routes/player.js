@@ -69,6 +69,7 @@ export function playerRoutes({ store, sessions, photos }) {
       title: party.name,
       ...summary,
       myConflicts: summary.conflicts.filter((c) => c.results.some((r) => r.player_id === me.id)),
+      pendingMatches: party.is_open ? store.listPendingMatches(me.id) : [],
       myOverall: summary.overall.find((row) => row.player.id === me.id),
     });
   });
@@ -102,13 +103,17 @@ export function playerRoutes({ store, sessions, photos }) {
 
   router.get('/games/:id', requirePlayer, loadGame, (req, res) => {
     const { me, party, game } = res.locals;
-    const { results, gameRankings, conflicts } = store.partySummary(party.id);
+    const { players, results, gameRankings, conflicts } = store.partySummary(party.id);
+    const matches = store.listMatches(game);
+    const pending = matches.filter((m) => m.pending.some((p) => p.id === me.id));
     res.render('player/game', {
       title: game.name,
       ranking: gameRankings.find((g) => g.game.id === game.id),
       myResults: results.filter((r) => r.game_id === game.id && r.player_id === me.id),
       conflicts: conflicts.filter((c) => c.gameId === game.id),
-      matches: store.listMatches(game),
+      players,
+      matches,
+      selectedMatch: pending.find((m) => m.id === Number(req.query.match)) ?? pending[0],
       limit: store.positionLimit(game),
     });
   });
@@ -118,7 +123,7 @@ export function playerRoutes({ store, sessions, photos }) {
     const photo = await photos.save(req.file);
     try {
       requireOpen(party.id);
-      store.addResult({ game, player: me, value: req.body?.value, match: req.body?.match, photo });
+      store.addResult({ game, player: me, value: req.body?.value, match: req.body?.match, rivals: req.body?.rivals, photo });
     } catch (err) {
       if (photo) await photos.remove([photo]);
       throw err;
@@ -139,6 +144,7 @@ export function playerRoutes({ store, sessions, photos }) {
     const { game, result, t } = res.locals;
     res.render('player/result', {
       title: t(isLocked(result) ? 'Details' : 'Edit result'),
+      players: store.listPlayers(game.party_id),
       matches: store.listMatches(game),
       limit: store.positionLimit(game),
       changes: store.listChanges(result.id),
@@ -150,7 +156,7 @@ export function playerRoutes({ store, sessions, photos }) {
     const photo = await photos.save(req.file);
     try {
       requireOpen(party.id);
-      store.correctResult(result.id, { value: req.body?.value, match: req.body?.match, photo }, 'player');
+      store.correctResult(result.id, { value: req.body?.value, match: req.body?.match, rivals: req.body?.rivals, photo }, 'player');
     } catch (err) {
       if (photo) await photos.remove([photo]);
       throw err;

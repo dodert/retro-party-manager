@@ -32,6 +32,10 @@ With Docker Compose: copy `.env.example` to `.env`, fill it in and run `docker c
 
 Everything is in the data folder: `party.db*` and `photos/`. Stop the container before copying it.
 
+## Recording a match
+
+In games by position, whoever records a new match chooses who they played against: one rival in games with 2 positions per match, or several in the rest. Each rival then sees the match on their home page and records their own position. Anyone who has recorded a position can edit the rivals, except those who have already recorded theirs, and the change is recorded.
+
 ## How rankings work
 
 - **By points:** the highest score of each player counts.
