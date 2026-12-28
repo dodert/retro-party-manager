@@ -21,6 +21,7 @@
         <input type="radio" name="match" value="<%= m.id %>" required <%- isCurrent ? 'data-picks-rivals' : '' %> <%= m.id === chosenId ? 'checked' : '' %> <%= disabled ? 'disabled' : '' %>>
         <span>
           <strong><%= t('Match {number}', { number: m.number }) %></strong><% if (disabled) { %> (<%= alreadyIn ? t('already recorded') : t('full') %>)<% } %>
+          <small><%= dateTime(m.recorded_at) %></small>
           <small><%= [
             ...m.entries.map((r) => `${r.player_name} ${ordinal(r.value)}`),
             ...m.pending.map((p) => t('{name} not recorded yet', { name: p.name })),

@@ -269,6 +269,8 @@ export function createStore(db) {
         ...match,
         players,
         entries,
+        // When its first position was recorded, to tell apart matches between the same players.
+        recorded_at: entries.map((r) => r.created_at).sort()[0],
         pending: players.filter((p) => !entries.some((r) => r.player_id === p.id)),
         isFull: players.length >= positionLimit(game),
       };
@@ -277,12 +279,32 @@ export function createStore(db) {
 
   /** Matches that someone else recorded with this player, who has not noted a position yet. */
   const listPendingMatches = (playerId) =>
-    all(`SELECT m.*, g.name AS game_name FROM match_players mp
+    all(`SELECT m.*, g.name AS game_name,
+           (SELECT MIN(created_at) FROM results r WHERE r.match_id = m.id) AS recorded_at
+         FROM match_players mp
          JOIN matches m ON m.id = mp.match_id JOIN games g ON g.id = m.game_id
          WHERE mp.player_id = ? AND NOT EXISTS
            (SELECT 1 FROM results r WHERE r.match_id = m.id AND r.player_id = mp.player_id)
          ORDER BY m.id DESC`, playerId)
-      .map((match) => ({ ...match, rivals: listMatchPlayers(match.id).filter((p) => p.id !== playerId).map((p) => p.name) }));
+      .map((match) => ({
+        ...match,
+        rivals: listMatchPlayers(match.id).filter((p) => p.id !== playerId).map((p) => p.name),
+        entries: all(`${RESULT_SELECT} WHERE r.match_id = ? ORDER BY r.value, p.name`, match.id),
+      }));
+
+  /**
+   * Another match with the same players where this one is still missing. It may be the same match,
+   * recorded twice because each player created their own.
+   */
+  function findPossibleDuplicate(resultId) {
+    const { match_id: matchId, player_id: playerId, game_id: gameId } = getResult(resultId);
+    if (matchId === null) return undefined;
+    const matches = listMatches(getGame(gameId));
+    const playersOf = (match) => match.players.map((p) => p.id).join();
+    const created = matches.find((m) => m.id === matchId);
+    return matches.find((m) => m.id !== matchId && playersOf(m) === playersOf(created)
+      && m.pending.some((p) => p.id === playerId));
+  }
 
   /** Players chosen in a form as rivals of `playerId`. */
   function parseRivalIds(game, input, playerId) {
@@ -430,7 +452,7 @@ export function createStore(db) {
     regenerateAccess, deletePlayer,
     listGames, getGame, createGame, updateGame, deleteGame,
     addTestData,
-    getResult, listMatches, listPendingMatches, positionLimit, addResult, correctResult, listChanges, getChange, deleteResult,
+    getResult, listMatches, listPendingMatches, findPossibleDuplicate, positionLimit, addResult, correctResult, listChanges, getChange, deleteResult,
     partySummary,
   };
 }

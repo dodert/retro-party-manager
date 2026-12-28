@@ -28,6 +28,7 @@
   "This link no longer works. Ask the party organiser for a new one.": "Este enlace ya no funciona. Pide uno nuevo a quien organiza la party.",
   "The party is closed and no longer takes results.": "La party está cerrada y ya no admite resultados.",
   "Result recorded!": "¡Resultado apuntado!",
+  "Result recorded as a new match. Match {number} has the same players and your position is missing. If it is the same match, edit your result and choose match {number}.": "Resultado apuntado como partida nueva. La partida {number} tiene los mismos jugadores y falta tu puesto. Si es la misma, edita tu resultado y elige la partida {number}.",
   "Wrong user name or password.": "Usuario o contraseña incorrectos.",
   "Party created.": "Party creada.",
   "Changes saved.": "Cambios guardados.",
