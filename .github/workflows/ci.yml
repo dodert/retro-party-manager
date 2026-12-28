@@ -36,7 +36,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # main publishes "latest"; any other branch publishes "pre-release-<branch>".
+      # main publishes "latest"; any other branch publishes "pre-release",
+      # which always holds the last branch built, and "pre-release-<branch>".
       - name: Choose the image tags
         id: tags
         env:
@@ -47,7 +48,7 @@ jobs:
           else
             # Tags allow neither slashes nor more than 128 characters.
             tag="pre-release-${GITHUB_REF_NAME//[^a-zA-Z0-9_.-]/-}"
-            tags="$IMAGE:${tag:0:128}"
+            tags="$IMAGE:pre-release,$IMAGE:${tag:0:128}"
           fi
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_EVENT_NAME" = push ]; then

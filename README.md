@@ -18,7 +18,10 @@ With Docker Compose: copy `.env.example` to `.env`, fill it in and run `docker c
 
 ### Pre-release images
 
-Every push to a branch other than `main` publishes `ghcr.io/dodert/retro-party-manager:pre-release-<branch>`, with any character that is not a letter, number, `.`, `_` or `-` replaced by `-`. For example, `feature/voting` becomes `pre-release-feature-voting`. Dependabot branches are not published.
+Every push to a branch other than `main` publishes two tags of `ghcr.io/dodert/retro-party-manager`. Dependabot branches are not published.
+
+- `pre-release`: always the last branch built, whichever it is.
+- `pre-release-<branch>`: the last build of that branch, with any character that is not a letter, number, `.`, `_` or `-` replaced by `-`. For example, `feature/voting` becomes `pre-release-feature-voting`.
 
 Run a pre-release in a second container, with its own port and **its own data folder**. A pre-release can change the database in ways that the stable version does not understand.
 
