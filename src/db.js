@@ -71,6 +71,9 @@ const MIGRATIONS = [
   );
   CREATE INDEX result_changes_by_result ON result_changes (result_id);
   `,
+  `
+  ALTER TABLE players ADD COLUMN avatar TEXT;
+  `,
 ];
 
 export function openDb(dataDir) {

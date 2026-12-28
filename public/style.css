@@ -85,7 +85,7 @@ footer { display: flex; justify-content: space-between; align-items: center; max
 .rank-5 { --rank: var(--green); }
 .rank-6 { --rank: var(--peach); }
 .scores { width: 100%; border-collapse: collapse; }
-.scores th { text-align: left; font-weight: 400; font-size: .875rem; color: var(--muted); padding: 0 .5rem .5rem; }
+.scores th { text-align: left; overflow-wrap: normal; font-weight: 400; font-size: .875rem; color: var(--muted); padding: 0 .5rem .5rem; }
 .scores td { padding: .625rem .5rem; border-top: 2px solid var(--panel); }
 .scores .pos, .scores td.num { font: .8125rem/1.5 var(--pixel); color: var(--rank); white-space: nowrap; }
 .scores .num { text-align: right; }
@@ -171,3 +171,18 @@ button:disabled { opacity: .6; cursor: default; }
 
 .changes li { padding: .625rem 0; border-top: 2px solid var(--panel); }
 .changes span { display: block; }
+
+/* Avatars */
+.avatar, .avatar-picker img { display: block; flex: none; image-rendering: pixelated; }
+.player { display: flex; align-items: center; gap: .75rem; }
+.section-head:has(.player) { align-items: center; }
+.profile { width: fit-content; margin-bottom: 1.25rem; color: var(--text); text-decoration: none; }
+.profile .avatar { width: 4rem; height: 4rem; }
+.profile small { color: var(--blue); text-decoration: underline; }
+.avatar-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: .5rem; }
+.avatar-picker label { position: relative; }
+.avatar-picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.avatar-picker span { display: grid; justify-items: center; gap: .375rem; height: 100%; padding: .625rem .25rem; font-size: .875rem; background: var(--panel); border: 3px solid transparent; }
+.avatar-picker :checked + span { border-color: var(--yellow); color: var(--yellow); }
+.avatar-picker :focus-visible + span { outline: 3px solid var(--text); outline-offset: 2px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
