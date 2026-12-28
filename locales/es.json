@@ -238,5 +238,6 @@
   "They count in the ranking, but no rival has recorded their position yet.": "Cuentan en el ranking, pero ningún rival ha apuntado todavía su puesto.",
   "Missing: {players}": "Falta: {players}",
   "No rivals chosen": "Sin rivales elegidos",
-  "Only this player has recorded the match": "Solo este jugador ha apuntado la partida"
+  "Only this player has recorded the match": "Solo este jugador ha apuntado la partida",
+  "Version {version}": "Versión {version}"
 }

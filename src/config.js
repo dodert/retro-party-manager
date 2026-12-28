@@ -38,6 +38,8 @@ export function loadConfig(env = process.env) {
     baseUrl,
     trustProxy,
     defaultLang,
+    // Commit the image was built from.
+    version: env.APP_VERSION?.slice(0, 7) || 'dev',
     dataDir: path.resolve(env.DATA_DIR || './data'),
     port: Number(env.PORT || 3000),
   };
