@@ -3,7 +3,8 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    # Dependabot's token cannot publish images. Its pull requests are still checked.
+    branches-ignore: ["dependabot/**"]
 
 permissions:
   contents: read
@@ -35,13 +36,28 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Pull requests only check that the image builds; main publishes it.
+      # main publishes "latest"; any other branch publishes "pre-release-<branch>".
+      - name: Choose the image tags
+        id: tags
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            tags="$IMAGE:latest,$IMAGE:$GITHUB_SHA"
+          else
+            # Tags allow neither slashes nor more than 128 characters.
+            tag="pre-release-${GITHUB_REF_NAME//[^a-zA-Z0-9_.-]/-}"
+            tags="$IMAGE:${tag:0:128}"
+          fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "Image: \`${tags//,/\`, \`}\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      # Pull requests only check that the image builds; pushes publish it.
       - uses: docker/build-push-action@v7
         with:
           context: .
           push: ${{ github.event_name == 'push' }}
-          tags: |
-            ghcr.io/${{ github.repository }}:latest
-            ghcr.io/${{ github.repository }}:${{ github.sha }}
+          tags: ${{ steps.tags.outputs.tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

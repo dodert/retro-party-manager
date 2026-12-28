@@ -16,6 +16,12 @@ The image is published to `ghcr.io/dodert/retro-party-manager:latest` every time
 
 With Docker Compose: copy `.env.example` to `.env`, fill it in and run `docker compose up -d`.
 
+### Pre-release images
+
+Every push to a branch other than `main` publishes `ghcr.io/dodert/retro-party-manager:pre-release-<branch>`, with any character that is not a letter, number, `.`, `_` or `-` replaced by `-`. For example, `feature/voting` becomes `pre-release-feature-voting`. Dependabot branches are not published.
+
+Run a pre-release in a second container, with its own port and **its own data folder**. A pre-release can change the database in ways that the stable version does not understand.
+
 ### Variables
 
 | Variable | Required | Purpose |
