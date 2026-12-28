@@ -137,6 +137,7 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--yellow); width
 fieldset { border: 0; padding: 0; margin: 0 0 1.25rem; min-width: 0; }
 legend { padding: 0; margin-bottom: .375rem; }
 .choice, .check { display: flex !important; gap: .75rem; align-items: center; }
+.choice[hidden] { display: none !important; }
 .choice { padding: .75rem; margin-bottom: .375rem; background: var(--bg); border: 2px solid var(--line); }
 .choice:has(:checked) { border-color: var(--yellow); }
 .choice:has(:disabled) { opacity: .65; }
@@ -146,7 +147,9 @@ legend { padding: 0; margin-bottom: .375rem; }
 .positions span { display: grid; place-items: center; min-height: 3.25rem; font: .875rem/1 var(--pixel); background: var(--bg); border: 2px solid var(--line); }
 .positions :checked + span { background: var(--yellow); border-color: var(--yellow); color: var(--bg); }
 .positions :focus-visible + span { outline: 3px solid var(--text); outline-offset: 2px; }
-.rivals .hint { margin: 0 0 .5rem; }
+.rivals .hint { margin: 0; }
+.rival-count { margin: 0 0 .5rem; color: var(--yellow); }
+.rivals .choice:has(:disabled), .rivals :disabled { cursor: not-allowed; }
 .rival-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .375rem; }
 .rival-list .choice { margin: 0; padding: .5rem; gap: .5rem; min-width: 0; cursor: pointer; }
 .rival-list .avatar { width: 2rem; height: 2rem; }

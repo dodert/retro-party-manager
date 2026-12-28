@@ -227,6 +227,8 @@
   "Rivals": "Rivales",
   "There are no other players in the party yet.": "Todavía no hay más participantes en la party.",
   "Choose everyone else who played, up to {count}.": "Marca a los demás que han jugado, hasta {count}.",
+  "{chosen} of {max} chosen.": "{chosen} de {max} elegidos.",
+  "To change, untick someone.": "Para cambiar, desmarca a alguien.",
   "against {players}": "contra {players}",
   "you played against {players} and your position is missing.": "has jugado contra {players} y falta tu puesto.",
   "Record my position": "Apuntar mi puesto",
