@@ -1,7 +1,9 @@
 <%- include('top') %>
 <% conflicts.forEach((conflict) => { %><%- include('../partials/conflict', { conflict, isAdminArea: true }) %><% }) %>
+<%- include('../partials/unconfirmed', { unconfirmed }) %>
 <h1><%= t('Results') %></h1>
 <% const conflictIds = new Set(conflicts.flatMap((c) => c.results.map((r) => r.id))); %>
+<% const unconfirmedIds = new Set(unconfirmed.map((r) => r.id)); %>
 <% if (!games.length || !players.length) { %>
   <p class="empty"><%= t('Add games and players to get started.') %></p>
 <% } %>
@@ -14,9 +16,9 @@
     <% if (!rows.length) { %><p class="empty"><%= t('No results.') %></p><% } else { %>
       <ul class="results">
         <% rows.forEach((r) => { %>
-          <li class="<%= conflictIds.has(r.id) ? 'in-conflict' : '' %>">
+          <li class="<%= conflictIds.has(r.id) ? 'in-conflict' : unconfirmedIds.has(r.id) ? 'unconfirmed' : '' %>">
             <% if (r.photo) { %><a class="thumb" href="/photos/<%= r.id %>"><img src="/photos/<%= r.id %>" alt="<%= t('Photo by {name}', { name: r.player_name }) %>" loading="lazy"></a><% } else { %><span class="thumb"><%= t('No photo') %></span><% } %>
-            <span class="who"><%= r.player_name %><small><% if (r.match_number) { %><%= t('Match {number}', { number: r.match_number }) %><% if (r.rivals.length) { %> <%= t('against {players}', { players: list(r.rivals) }) %><% } %>, <% } %><%= dateTime(r.created_at) %><% if (r.corrected_at) { %> (<%= r.last_changed_by === 'player' ? t('edited by the player') : t('corrected') %>)<% } %></small></span>
+            <span class="who"><%= r.player_name %><small><% if (r.match_number) { %><%= t('Match {number}', { number: r.match_number }) %><% if (r.rivals.length) { %> <%= t('against {players}', { players: list(r.rivals) }) %><% } %>, <% } %><%= dateTime(r.created_at) %><% if (r.corrected_at) { %> (<%= r.last_changed_by === 'player' ? t('edited by the player') : t('corrected') %>)<% } %></small><% if (unconfirmedIds.has(r.id)) { %><small><%= t('Only this player has recorded the match') %></small><% } %></span>
             <strong><%= resultValue(game.type, r.value) %></strong>
             <a class="button small" href="/admin/results/<%= r.id %>"><%= t('Correct') %></a>
           </li>

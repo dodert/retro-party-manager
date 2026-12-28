@@ -230,5 +230,10 @@
   "you played against {players} and your position is missing.": "has jugado contra {players} y falta tu puesto.",
   "Record my position": "Apuntar mi puesto",
   "Rivals: {before} changed to {after}": "Rivales: de {before} a {after}",
-  "nobody": "nadie"
+  "nobody": "nadie",
+  "Matches recorded by a single player: {count}": "Partidas apuntadas por un solo jugador: {count}",
+  "They count in the ranking, but no rival has recorded their position yet.": "Cuentan en el ranking, pero ningún rival ha apuntado todavía su puesto.",
+  "Missing: {players}": "Falta: {players}",
+  "No rivals chosen": "Sin rivales elegidos",
+  "Only this player has recorded the match": "Solo este jugador ha apuntado la partida"
 }

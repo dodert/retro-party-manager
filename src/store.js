@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { isAvatar } from './avatars.js';
 import { UserError, notFound } from './errors.js';
-import { findConflicts, rankGame, rankOverall } from './ranking.js';
+import { findConflicts, findUnconfirmed, rankGame, rankOverall } from './ranking.js';
 import { SAMPLE_GAMES } from './sample-games.js';
 
 // No 0/O/Q, 1/I/L or U: easy to read aloud and to type on a phone.
@@ -407,7 +407,7 @@ export function createStore(db) {
   const deleteEmptyMatches = () =>
     run('DELETE FROM matches WHERE id NOT IN (SELECT match_id FROM results WHERE match_id IS NOT NULL)');
 
-  /** Everything needed to show the state of a party: rankings and conflicts. */
+  /** Everything needed to show the state of a party: rankings, conflicts and unconfirmed matches. */
   function partySummary(partyId) {
     const players = listPlayers(partyId);
     const games = listGames(partyId);
@@ -420,6 +420,7 @@ export function createStore(db) {
       gameRankings,
       overall: rankOverall(players, gameRankings.map((g) => g.rows)),
       conflicts: findConflicts(results),
+      unconfirmed: findUnconfirmed(results),
     };
   }
 
