@@ -3,7 +3,22 @@
 <form class="panel" method="post" action="/admin/parties/<%= party.id %>/settings">
   <label><%= t('Name') %><input name="name" value="<%= party.name %>" required maxlength="60"></label>
   <label><%= t('Date (optional)') %><input type="date" name="date" value="<%= party.event_date ?? '' %>"></label>
-  <label class="check"><input type="checkbox" name="isOpen" value="1" <%= party.is_open ? 'checked' : '' %>> <%= t('Open: players can record results') %></label>
+  <fieldset data-party-status>
+    <legend><%= t('Status') %></legend>
+    <% [['voting', t('Voting open'), t('Players vote for the games they want to play.')], ['open', t('Open'), t('Players can record results.')], ['closed', t('Closed'), t('Players can only see the results.')]].forEach(([status, label, hint]) => { %>
+      <label class="choice"><input type="radio" name="status" value="<%= status %>" required <%= party.status === status ? 'checked' : '' %>><span><strong><%= label %></strong><small><%= hint %></small></span></label>
+    <% }) %>
+  </fieldset>
+  <label data-voting-only>
+    <%= t('Games that will be played') %>
+    <small><%= t('Players sort all the games by preference and see how many will be chosen.') %></small>
+    <input type="number" name="gamesToPlay" min="1" max="99" value="<%= party.games_to_play ?? '' %>">
+  </label>
+  <label data-voting-only>
+    <%= t('Voting ends') %>
+    <small><%= t('Time of the server. Now: {time}', { time: dateTime(new Date()) }) %></small>
+    <input type="datetime-local" name="votingEndsAt" value="<%= party.voting_ends_at ? dateTimeInput(new Date(party.voting_ends_at)) : '' %>">
+  </label>
   <button class="primary"><%= t('Save') %></button>
 </form>
 <form class="panel" method="post" action="/admin/parties/<%= party.id %>/test-data">

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { isAvatar } from './avatars.js';
 import { UserError, notFound } from './errors.js';
-import { findConflicts, findUnconfirmed, rankGame, rankOverall } from './ranking.js';
+import { findConflicts, findUnconfirmed, rankGame, rankOverall, votePoints } from './ranking.js';
 import { SAMPLE_GAMES } from './sample-games.js';
 
 // No 0/O/Q, 1/I/L or U: easy to read aloud and to type on a phone.
@@ -18,6 +18,14 @@ const newCode = () =>
 
 /** Once the admin corrects a result, its player can no longer change it. */
 export const isLocked = (result) => Boolean(result.corrected_at) && result.last_changed_by !== 'player';
+
+/** Voting ends by itself at its deadline. The party stays in this status until the admin selects the games. */
+export const isVotingOpen = (party) => party.status === 'voting' && party.voting_ends_at > now();
+
+export function statusLabel(party) {
+  if (party.status === 'voting') return isVotingOpen(party) ? 'Voting open' : 'Voting ended';
+  return party.status === 'open' ? 'Open' : 'Closed';
+}
 
 export const normalizeCode = (input) => String(input ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -37,6 +45,17 @@ function cleanDate(input) {
     throw new UserError('The date is not valid.');
   }
   return date;
+}
+
+/** Reads a date and time as typed in a form, in the time zone of the server. */
+function cleanDeadline(input) {
+  const text = String(input ?? '').trim();
+  if (!text) throw new UserError('Choose when voting ends.');
+  const deadline = new Date(text);
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text) || Number.isNaN(deadline.getTime())) {
+    throw new UserError('The date is not valid.');
+  }
+  return deadline.toISOString();
 }
 
 /** Accepts plain digits or thousands separators: 15000, 15.000, 15 000. */
@@ -108,9 +127,24 @@ export function createStore(db) {
     return Number(partyId);
   });
 
-  const updateParty = (id, { name, date, isOpen }) =>
-    run('UPDATE parties SET name = ?, event_date = ?, is_open = ? WHERE id = ?',
-      cleanName(name), cleanDate(date), isOpen ? 1 : 0, id);
+  /** The deadline and the number of games are only read, and required, when the status is 'voting'. */
+  const updateParty = tx((id, { name, date, status, votingEndsAt, gamesToPlay }) => {
+    if (!['voting', 'open', 'closed'].includes(status)) throw new UserError('Choose the status of the party.');
+    const party = getParty(id);
+    let deadline = party.voting_ends_at;
+    let gameCount = party.games_to_play;
+    if (status === 'voting') {
+      deadline = cleanDeadline(votingEndsAt);
+      const isUnchanged = party.status === 'voting' && deadline === party.voting_ends_at;
+      if (!isUnchanged && deadline <= now()) throw new UserError('Voting must end in the future.');
+      gameCount = Number(gamesToPlay);
+      if (!Number.isInteger(gameCount) || gameCount < 1 || gameCount > 99) {
+        throw new UserError('The number of games to play must be between 1 and 99.');
+      }
+    }
+    run('UPDATE parties SET name = ?, event_date = ?, status = ?, voting_ends_at = ?, games_to_play = ? WHERE id = ?',
+      cleanName(name), cleanDate(date), status, deadline, gameCount, id);
+  });
 
   // Deletions return the photo files that are no longer referenced.
   const deleteParty = tx((id) => {
@@ -215,6 +249,64 @@ export function createStore(db) {
     const photos = photosWhere('g.id = ?', id);
     run('DELETE FROM games WHERE id = ?', id);
     return photos;
+  });
+
+  // Voting
+
+  /** Games a player has voted for, from the most to the least wanted. */
+  const listVotes = (playerId) =>
+    db.prepare('SELECT game_id FROM votes WHERE player_id = ? ORDER BY position').pluck().all(playerId);
+
+  /** Replaces the votes of a player with these games, the most wanted first. An empty list withdraws them. */
+  const setVotes = tx((player, gameIds) => {
+    if (!isVotingOpen(getParty(player.party_id))) throw new UserError('Voting has ended.');
+    const partyGames = new Set(listGames(player.party_id).map((g) => g.id));
+    if (gameIds.some((id) => !partyGames.has(id))) throw new UserError('One of the games is no longer in the party. Vote again.');
+    run('DELETE FROM votes WHERE player_id = ?', player.id);
+    gameIds.forEach((id, i) =>
+      run('INSERT INTO votes (player_id, game_id, position) VALUES (?, ?, ?)', player.id, id, i + 1));
+  });
+
+  /** Every game of the party with its points and who has voted for it, best first, and who has not voted. */
+  function votingSummary(partyId) {
+    const games = listGames(partyId);
+    const ballots = listPlayers(partyId).map((player) => ({ player, gameIds: listVotes(player.id) }));
+    const withResults = new Set(db.prepare('SELECT DISTINCT game_id FROM results').pluck().all());
+    const tally = games.map((game) => {
+      const voters = ballots.filter((b) => b.gameIds.includes(game.id))
+        .map((b) => ({ name: b.player.name, position: b.gameIds.indexOf(game.id) + 1 }))
+        .sort((a, b) => a.position - b.position);
+      return {
+        game,
+        voters,
+        points: voters.reduce((sum, voter) => sum + votePoints(voter.position, games.length), 0),
+        hasResults: withResults.has(game.id),
+      };
+    });
+    // The sort is stable, so ties stay in alphabetical order.
+    tally.sort((a, b) => b.points - a.points);
+    const { games_to_play: count } = getParty(partyId);
+    const [last, next] = [tally[count - 1], tally[count]];
+    const isTied = next && last.points === next.points && tally[0].points > 0;
+    return {
+      tally,
+      // The votes do not decide which of these games is the last one to be played.
+      tiedAtCut: isTied ? tally.filter((row) => row.points === last.points).map((row) => row.game) : [],
+      missingVoters: ballots.filter((b) => !b.gameIds.length).map((b) => b.player),
+    };
+  }
+
+  /**
+   * Sets which games are played; the rest are hidden from players and rankings. Games with results
+   * always stay. If the party was voting, it opens for results.
+   */
+  const selectGames = tx((partyId, input) => {
+    const chosen = new Set([input].flat().filter(Boolean).map(Number));
+    const games = votingSummary(partyId).tally.map(({ game, hasResults }) =>
+      ({ id: game.id, isSelected: hasResults || chosen.has(game.id) }));
+    if (!games.some((g) => g.isSelected)) throw new UserError('Choose at least one game.');
+    games.forEach((g) => run('UPDATE games SET is_selected = ? WHERE id = ?', g.isSelected ? 1 : 0, g.id));
+    run("UPDATE parties SET status = 'open' WHERE id = ? AND status = 'voting'", partyId);
   });
 
   // Test data
@@ -373,7 +465,7 @@ export function createStore(db) {
   }
 
   const addResult = tx(({ game, player, value, match, rivals, photo = null }) => {
-    if (player.party_id !== game.party_id) throw notFound();
+    if (player.party_id !== game.party_id || !game.is_selected) throw notFound();
     const parsed = parseValue(game, value);
     const matchId = resolveMatch(game, match, player.id, rivals);
     return Number(run(
@@ -429,10 +521,10 @@ export function createStore(db) {
   const deleteEmptyMatches = () =>
     run('DELETE FROM matches WHERE id NOT IN (SELECT match_id FROM results WHERE match_id IS NOT NULL)');
 
-  /** Everything needed to show the state of a party: rankings, conflicts and unconfirmed matches. */
+  /** Everything needed to show the state of a party, with only its selected games: rankings, conflicts and unconfirmed matches. */
   function partySummary(partyId) {
     const players = listPlayers(partyId);
-    const games = listGames(partyId);
+    const games = listGames(partyId).filter((game) => game.is_selected);
     const results = listResults(partyId);
     const gameRankings = games.map((game) => ({ game, rows: rankGame(game, players, results) }));
     return {
@@ -451,6 +543,7 @@ export function createStore(db) {
     listPlayers, getPlayer, findPlayerByToken, findPlayerByCode, addPlayers, renamePlayer, setAvatar,
     regenerateAccess, deletePlayer,
     listGames, getGame, createGame, updateGame, deleteGame,
+    listVotes, setVotes, votingSummary, selectGames,
     addTestData,
     getResult, listMatches, listPendingMatches, findPossibleDuplicate, positionLimit, addResult, correctResult, listChanges, getChange, deleteResult,
     partySummary,

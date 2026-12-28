@@ -57,11 +57,15 @@ export function adminRoutes({ config, store, sessions, photos }) {
 
   const partyPage = (view, title, extra = () => ({})) => (req, res) => {
     const { party } = res.locals;
-    res.render(`admin/${view}`, { title: `${res.locals.t(title)} · ${party.name}`, tab: view, ...store.partySummary(party.id), ...extra(req) });
+    res.render(`admin/${view}`, { title: `${res.locals.t(title)} · ${party.name}`, tab: view, ...store.partySummary(party.id), ...extra(req, party) });
   };
 
   router.get('/parties/:partyId', partyPage('results', 'Results'));
-  router.get('/parties/:partyId/games', partyPage('games', 'Games', () => ({ positionLimit: store.positionLimit })));
+  router.get('/parties/:partyId/games', partyPage('games', 'Games', (req, party) => ({
+    games: store.listGames(party.id),
+    positionLimit: store.positionLimit,
+  })));
+  router.get('/parties/:partyId/voting', partyPage('voting', 'Voting', (req, party) => store.votingSummary(party.id)));
   router.get('/parties/:partyId/ranking', partyPage('ranking', 'Ranking'));
   router.get('/parties/:partyId/settings', partyPage('settings', 'Settings', () => ({
     maxTestGames: SAMPLE_GAMES.length,
@@ -73,8 +77,16 @@ export function adminRoutes({ config, store, sessions, photos }) {
 
   router.post('/parties/:partyId/settings', (req, res) => {
     const { party } = res.locals;
-    store.updateParty(party.id, { name: req.body?.name, date: req.body?.date, isOpen: req.body?.isOpen });
+    const { name, date, status, votingEndsAt, gamesToPlay } = req.body ?? {};
+    store.updateParty(party.id, { name, date, status, votingEndsAt, gamesToPlay });
     done(req, res, `/admin/parties/${party.id}/settings`, 'Changes saved.');
+  });
+
+  router.post('/parties/:partyId/selection', (req, res) => {
+    const { party } = res.locals;
+    store.selectGames(party.id, req.body?.games);
+    done(req, res, `/admin/parties/${party.id}/voting`,
+      party.status === 'voting' ? 'Games chosen. The party is open for results.' : 'Changes saved.');
   });
 
   router.post('/parties/:partyId/delete', async (req, res) => {

@@ -1,0 +1,36 @@
+<%- include('top') %>
+<h1><%= t('Voting') %></h1>
+<% if (party.status === 'voting') { %>
+  <p class="notice"><%= isVotingOpen(party) ? t('Voting is open until {time}.', { time: dateTime(party.voting_ends_at) }) : t('Voting ended on {time}. Choose the games and open the party.', { time: dateTime(party.voting_ends_at) }) %>
+    <a href="/admin/parties/<%= party.id %>/settings"><%= t('Change the date') %></a></p>
+<% } else { %>
+  <p class="notice"><%= t('Voting is not open.') %> <a href="/admin/parties/<%= party.id %>/settings"><%= t('Open it in the settings') %></a></p>
+<% } %>
+<% if (!tally.length) { %>
+  <p class="empty"><%= t('There are no games yet.') %></p>
+<% } else { %>
+  <p><%= t('{count} of {total} players have voted.', { count: players.length - missingVoters.length, total: players.length }) %>
+    <% if (missingVoters.length) { %><small><%= t('Missing: {players}', { players: list(missingVoters.map((p) => p.name)) }) %></small><% } %></p>
+  <form class="panel" method="post" action="/admin/parties/<%= party.id %>/selection" <% if (isVotingOpen(party)) { %>data-confirm="<%= t('Voting has not ended yet. End it now and open the party with these games?') %>"<% } %>>
+    <fieldset data-need-one="<%= t('Choose at least one game.') %>">
+      <legend><%= t('Games that will be played') %></legend>
+      <% if (party.status === 'voting') { %>
+        <p class="hint"><%= t('The {count} with most points are ticked. You can change them.', { count: party.games_to_play }) %></p>
+        <% if (tiedAtCut.length) { %><p class="tie"><%= t('Tied for the last place: {games}.', { games: list(tiedAtCut.map((game) => game.name)) }) %></p><% } %>
+      <% } %>
+      <p class="hint"><%= t('The first choice of each player gives {max} points, the second {next}, and so on. Games without a vote get 0.', { max: tally.length, next: tally.length - 1 }) %></p>
+      <% tally.forEach(({ game, voters, points, hasResults }, i) => { const isChosen = hasResults || (party.status === 'voting' ? i < party.games_to_play : game.is_selected); %>
+        <label class="choice">
+          <input type="checkbox" name="games" value="<%= game.id %>" <%= isChosen ? 'checked' : '' %> <%= hasResults ? 'disabled' : '' %>>
+          <span class="vote-game"><strong><%= game.name %></strong>
+            <% if (voters.length) { %><small><%= voters.map((v) => `${v.name} (${ordinal(v.position)})`).join(', ') %></small><% } %>
+            <% if (hasResults) { %><small><%= t('It already has results, so it stays.') %></small><% } %></span>
+          <span class="vote-count"><%= t('{points} pts', { points: number(points) }) %></span>
+        </label>
+      <% }) %>
+    </fieldset>
+    <p class="hint"><%= t('Players and rankings only show the chosen games. The others are kept here with their votes.') %></p>
+    <button class="primary"><%= party.status === 'voting' ? t('Open the party with these games') : t('Save') %></button>
+  </form>
+<% } %>
+<%- include('bottom') %>

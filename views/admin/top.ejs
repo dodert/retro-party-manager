@@ -9,9 +9,9 @@
   </header>
   <main class="wide">
     <% if (locals.party) { const base = `/admin/parties/${party.id}`; %>
-      <p class="party-name"><%= party.name %><% if (!party.is_open) { %> (<%= t('closed') %>)<% } %></p>
+      <p class="party-name"><%= party.name %><% if (party.status !== 'open') { %> (<%= t(statusLabel(party)).toLowerCase() %>)<% } %></p>
       <nav class="tabs">
-        <% [['results', '', t('Results')], ['players', '/players', t('Players')], ['games', '/games', t('Games')], ['ranking', '/ranking', t('Ranking')], ['settings', '/settings', t('Settings')]].forEach(([id, path, label]) => { %>
+        <% [['results', '', t('Results')], ['players', '/players', t('Players')], ['games', '/games', t('Games')], ['voting', '/voting', t('Voting')], ['ranking', '/ranking', t('Ranking')], ['settings', '/settings', t('Settings')]].forEach(([id, path, label]) => { %>
           <a href="<%= base + path %>" <%- tab === id ? 'aria-current="page"' : '' %>><%= label %></a>
         <% }) %>
       </nav>

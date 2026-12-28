@@ -10,7 +10,7 @@ import { LANGUAGES, translators } from './i18n.js';
 import { createPhotos } from './photos.js';
 import { adminRoutes } from './routes/admin.js';
 import { playerRoutes } from './routes/player.js';
-import { createStore, isLocked } from './store.js';
+import { createStore, isLocked, isVotingOpen, statusLabel } from './store.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -25,6 +25,12 @@ const LANG_COOKIE = 'lang';
 const LANG_MAX_AGE = 365 * 24 * 60 * 60 * 1000;
 
 const formatCode = (code) => `${code.slice(0, 4)}-${code.slice(4)}`;
+
+/** Value of a datetime-local field, in the time zone of the server like every date shown. */
+function dateTimeInput(date) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 export function createApp(config) {
   const db = openDb(config.dataDir);
@@ -41,7 +47,7 @@ export function createApp(config) {
   app.set('view engine', 'ejs');
   app.set('views', path.join(ROOT, 'views'));
   const assets = assetsPath(PUBLIC);
-  Object.assign(app.locals, { assets, version: config.version, code: formatCode, languages: LANGUAGES, avatarOf, isLocked });
+  Object.assign(app.locals, { assets, version: config.version, code: formatCode, languages: LANGUAGES, avatarOf, isLocked, isVotingOpen, statusLabel, dateTimeInput });
 
   app.use((req, res, next) => {
     res.set({

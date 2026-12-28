@@ -1,0 +1,50 @@
+<%- include('top', { section: 'games' }) %>
+<a class="player profile" href="/avatar">
+  <%- include('../partials/avatar', { player: me }) %>
+  <span><strong><%= me.name %></strong><small><%= t('Change avatar') %></small></span>
+</a>
+<% if (tally) { %>
+  <h1><%= t('Voting ended') %></h1>
+  <p class="subtitle"><%= t('The party organiser is choosing the games.') %></p>
+  <ul class="tally">
+    <% tally.forEach(({ game, points }) => { %>
+      <li>
+        <span class="vote-game"><strong><%= game.name %></strong><% if (myVotes.includes(game.id)) { %><small><%= t('Your choice number {position}', { position: myVotes.indexOf(game.id) + 1 }) %></small><% } %></span>
+        <span class="vote-count"><%= t('{points} pts', { points: number(points) }) %></span>
+        <progress value="<%= points %>" max="<%= Math.max(1, tally[0].points) %>" aria-hidden="true"></progress>
+      </li>
+    <% }) %>
+  </ul>
+<% } else { %>
+  <h1><%= t('Vote for the games') %></h1>
+  <p><%= t('Sort the games by how much you want to play them, the one you want most first. You can include them all.') %></p>
+  <p class="notice"><%= party.games_to_play === 1 ? t('Only 1 game will be played: the one with most votes among everyone.') : t('Only {count} games will be played: the ones with most votes among everyone.', { count: party.games_to_play }) %>
+    <%= t('You can change your vote until {time}.', { time: dateTime(party.voting_ends_at) }) %></p>
+  <% if (!games.length) { %>
+    <p class="empty"><%= t('There are no games to vote for yet.') %></p>
+  <% } else { %>
+    <form method="post" action="/votes">
+      <ol class="ballot" data-ballot>
+        <% games.forEach((game) => { const position = myVotes.indexOf(game.id) + 1; %>
+          <li>
+            <span class="ballot-position" data-position hidden></span>
+            <span class="vote-game"><strong><%= game.name %></strong><small><%= [game.type === 'points' ? t('By points') : t('By position'), game.platform].filter(Boolean).join(', ') %></small></span>
+            <%# With JavaScript, the buttons replace this list. %>
+            <select name="position-<%= game.id %>" aria-label="<%= t('Position of {name}', { name: game.name }) %>">
+              <option value=""><%= t('No vote') %></option>
+              <% games.forEach((_, i) => { %><option value="<%= i + 1 %>" <%= position === i + 1 ? 'selected' : '' %>><%= i + 1 %></option><% }) %>
+            </select>
+            <span class="ballot-actions" hidden>
+              <button type="button" class="small" data-move="up" aria-label="<%= t('Move {name} up', { name: game.name }) %>">↑</button>
+              <button type="button" class="small" data-move="down" aria-label="<%= t('Move {name} down', { name: game.name }) %>">↓</button>
+              <button type="button" class="small" data-move="remove" aria-label="<%= t('Remove {name} from my vote', { name: game.name }) %>">✕</button>
+              <button type="button" class="small" data-move="add" aria-label="<%= t('Add {name} to my vote', { name: game.name }) %>"><%= t('Add') %></button>
+            </span>
+          </li>
+        <% }) %>
+      </ol>
+      <button class="primary"><%= myVotes.length ? t('Change my vote') : t('Vote') %></button>
+    </form>
+  <% } %>
+<% } %>
+<%- include('bottom') %>

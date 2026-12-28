@@ -204,3 +204,21 @@ button:disabled { opacity: .6; cursor: default; }
 .avatar-picker :checked + span { border-color: var(--yellow); color: var(--yellow); }
 .avatar-picker :focus-visible + span { outline: 3px solid var(--text); outline-offset: 2px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Voting */
+.ballot { list-style: none; margin: 0 0 1.25rem; padding: 0; display: grid; gap: .375rem; }
+.ballot li { display: flex; align-items: center; gap: .625rem; padding: .625rem .75rem; background: var(--panel); border: 2px solid transparent; }
+.ballot .is-voted { border-color: var(--yellow); }
+.ballot-position { font: .875rem/1 var(--pixel); color: var(--yellow); min-width: 1.75rem; }
+.ballot-actions { display: flex; gap: .25rem; }
+.ballot-actions button { min-width: 2.75rem; padding: .5rem; }
+.ballot select { width: auto; margin: 0; }
+.vote-game { flex: 1; min-width: 0; }
+.vote-count { color: var(--yellow); white-space: nowrap; }
+.tally { display: grid; gap: .5rem; }
+.tally li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .875rem 1rem; background: var(--panel); }
+.tally progress { flex-basis: 100%; width: 100%; height: .5rem; appearance: none; border: 0; background: var(--bg); }
+.tally progress::-webkit-progress-bar { background: var(--bg); }
+.tally progress::-webkit-progress-value { background: var(--yellow); }
+.tally progress::-moz-progress-bar { background: var(--yellow); }
+.tie { color: var(--yellow); }

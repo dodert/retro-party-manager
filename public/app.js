@@ -54,6 +54,82 @@ document.querySelectorAll('[data-game-type]').forEach((fieldset) => {
   update();
 });
 
+document.querySelectorAll('[data-party-status]').forEach((fieldset) => {
+  const labels = fieldset.form.querySelectorAll('[data-voting-only]');
+  const update = () => {
+    const isVoting = fieldset.form.elements.status.value === 'voting';
+    labels.forEach((label) => {
+      const input = label.querySelector('input');
+      label.hidden = !isVoting;
+      input.disabled = !isVoting;
+      input.required = isVoting;
+    });
+  };
+  fieldset.addEventListener('change', update);
+  window.addEventListener('pageshow', update);
+  update();
+});
+
+// Voting: the games voted go first, in order, and buttons replace the lists of positions.
+document.querySelectorAll('[data-ballot]').forEach((ballot) => {
+  const items = [...ballot.children];
+  const selectOf = (item) => item.querySelector('select');
+  const button = (item, move) => item.querySelector(`[data-move="${move}"]`);
+  let voted = [];
+
+  const show = () => {
+    ballot.append(...voted, ...items.filter((item) => !voted.includes(item)));
+    items.forEach((item) => {
+      const index = voted.indexOf(item);
+      const isVoted = index >= 0;
+      selectOf(item).value = isVoted ? index + 1 : '';
+      item.classList.toggle('is-voted', isVoted);
+      const position = item.querySelector('[data-position]');
+      position.hidden = !isVoted;
+      position.textContent = index + 1;
+      button(item, 'add').hidden = isVoted;
+      ['up', 'down', 'remove'].forEach((move) => { button(item, move).hidden = !isVoted; });
+      button(item, 'up').disabled = index === 0;
+      button(item, 'down').disabled = index === voted.length - 1;
+    });
+  };
+  const read = () => {
+    voted = items.filter((item) => selectOf(item).value).sort((a, b) => selectOf(a).value - selectOf(b).value);
+    show();
+  };
+
+  ballot.addEventListener('click', (event) => {
+    const { move } = event.target.closest('[data-move]')?.dataset ?? {};
+    if (!move) return;
+    const item = event.target.closest('li');
+    const index = voted.indexOf(item);
+    if (index >= 0) voted.splice(index, 1);
+    if (move === 'add') voted.push(item);
+    if (move === 'up') voted.splice(index - 1, 0, item);
+    if (move === 'down') voted.splice(index + 1, 0, item);
+    show();
+    // Moving an element loses the focus, and its button may no longer be available.
+    [move, 'up', 'down', 'add'].map((name) => button(item, name)).find((b) => !b.hidden && !b.disabled)?.focus({ preventScroll: true });
+  });
+
+  items.forEach((item) => {
+    selectOf(item).hidden = true;
+    item.querySelector('.ballot-actions').hidden = false;
+  });
+  window.addEventListener('pageshow', read);
+  read();
+});
+
+// Lists where at least one option must be ticked. The disabled ones are ticked for good.
+document.querySelectorAll('[data-need-one]').forEach((fieldset) => {
+  const inputs = [...fieldset.querySelectorAll('input')];
+  const target = inputs.find((input) => !input.disabled);
+  const update = () => target?.setCustomValidity(inputs.some((input) => input.checked) ? '' : fieldset.dataset.needOne);
+  fieldset.addEventListener('change', update);
+  window.addEventListener('pageshow', update);
+  update();
+});
+
 // Choosing the rivals of a match: no more than its game allows, and at least one in a new match.
 document.querySelectorAll('[data-rivals]').forEach((fieldset) => {
   const { form } = fieldset;

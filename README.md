@@ -43,6 +43,13 @@ Run a pre-release in a second container, with its own port and **its own data fo
 
 Everything is in the data folder: `party.db*` and `photos/`. Stop the container before copying it.
 
+## Voting for the games
+
+1. Create the party, add the candidate games and send the players their links.
+2. In **Settings**, set the status to **Voting open**, enter how many games will be played and choose when voting ends. The time is that of the server (`TZ`).
+3. Each player sorts the games by preference, as many as they want, knowing how many will be played, and can change their vote until the deadline. The first choice gives a game as many points as games are in the party, and each next one gives 1 less. Players see the points once voting ends. The admin sees them at any time in **Voting**, with the votes for each game and who is missing. The formula is `votePoints`, in [`src/ranking.js`](src/ranking.js).
+4. The games with most points come ticked in **Voting**, and ties for the last place are pointed out. Change them if needed and open the party. Players can now record results, and the games left out disappear from their pages and from the rankings.
+
 ## Recording a match
 
 In games by position, whoever records a new match chooses who they played against: one rival in games with 2 positions per match, or several in the rest. Each rival then sees the match on their home page and records their own position. Anyone who has recorded a position can edit the rivals, except those who have already recorded theirs, and the change is recorded.
