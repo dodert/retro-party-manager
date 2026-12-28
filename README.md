@@ -18,7 +18,7 @@ With Docker Compose: copy `.env.example` to `.env`, fill it in and run `docker c
 
 ### Pre-release images
 
-Every push to a branch other than `main` publishes two tags of `ghcr.io/dodert/retro-party-manager`. Dependabot branches are not published.
+To try a branch before merging it, go to **Actions > CI > Run workflow** on GitHub, choose the branch and run it. If the tests pass, it publishes two tags of `ghcr.io/dodert/retro-party-manager`:
 
 - `pre-release`: always the last branch built, whichever it is.
 - `pre-release-<branch>`: the last build of that branch, with any character that is not a letter, number, `.`, `_` or `-` replaced by `-`. For example, `feature/voting` becomes `pre-release-feature-voting`.
