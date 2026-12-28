@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { avatars } from '../src/avatars.js';
 import { LANGUAGES, translators } from '../src/i18n.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -18,6 +19,7 @@ test('every text used directly by a view or an error is translated to every lang
     // Direct calls, and whole sentences such as the ones shown after saving a form.
     [...source.matchAll(/(?:\bt|UserError|onDuplicateName)\('([^']+)'|(?<=, )'([A-Z{][^']+[.!])'/g)].map((m) => (m[1] ?? m[2]).replaceAll('\\n', '\n')));
   assert.ok(used.length > 100);
+  used.push(...avatars.map((avatar) => avatar.name));
   for (const [lang, catalog] of catalogs) {
     assert.deepEqual(used.filter((text) => !(text in catalog)), [], lang);
   }

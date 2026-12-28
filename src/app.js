@@ -1,6 +1,7 @@
 import path from 'node:path';
 import express from 'express';
 import { cookieOptions, createSessions, readCookie, rejectCrossSite } from './auth.js';
+import { avatarOf, avatarSvg } from './avatars.js';
 import { openDb } from './db.js';
 import { UserError, notFound } from './errors.js';
 import { setFlash, takeFlash } from './flash.js';
@@ -37,7 +38,7 @@ export function createApp(config) {
   app.set('trust proxy', config.trustProxy);
   app.set('view engine', 'ejs');
   app.set('views', path.join(ROOT, 'views'));
-  Object.assign(app.locals, { code: formatCode, languages: LANGUAGES });
+  Object.assign(app.locals, { code: formatCode, languages: LANGUAGES, avatarOf });
 
   app.use((req, res, next) => {
     res.set({
@@ -48,18 +49,24 @@ export function createApp(config) {
     });
     next();
   });
-  app.get('/healthz', (req, res) => {
-    db.prepare('SELECT 1').get();
-    res.type('text').send('ok');
-  });
-  app.use(express.static(path.join(ROOT, 'public'), { maxAge: '1h' }));
-  app.use('/fonts', express.static(FONTS, { maxAge: '30d', index: false }));
-
+  // Before any route, because the error page needs the language too.
   app.use((req, res, next) => {
     const chosen = readCookie(req, LANG_COOKIE);
     Object.assign(res.locals, translators[Object.hasOwn(translators, chosen) ? chosen : config.defaultLang]);
     next();
   });
+  app.get('/healthz', (req, res) => {
+    db.prepare('SELECT 1').get();
+    res.type('text').send('ok');
+  });
+  app.use(express.static(path.join(ROOT, 'public'), { maxAge: '1h' }));
+  app.get('/avatars/:id.svg', (req, res, next) => {
+    const svg = avatarSvg(req.params.id);
+    if (!svg) return next();
+    res.set('Cache-Control', 'public, max-age=3600').type('svg').send(svg);
+  });
+  app.use('/fonts', express.static(FONTS, { maxAge: '30d', index: false }));
+
   app.use(rejectCrossSite);
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
   app.use((req, res, next) => {

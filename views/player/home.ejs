@@ -1,4 +1,8 @@
 <%- include('top', { section: 'games' }) %>
+<a class="player profile" href="/avatar">
+  <%- include('../partials/avatar', { player: me }) %>
+  <span><strong><%= me.name %></strong><small><%= t('Change avatar') %></small></span>
+</a>
 <div class="hud">
   <div><span><%= t('You') %></span><strong><%= number(myOverall.total) %></strong></div>
   <div><span><%= t('Rank') %></span><strong><%= myOverall.played ? ordinal(myOverall.rank) : '-' %></strong></div>
