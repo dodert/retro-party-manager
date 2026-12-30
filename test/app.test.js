@@ -51,7 +51,7 @@ function browser() {
   }
   return {
     get: (url) => request(url),
-    stream: (url, body, headers) => request(url, { method: 'POST', body, duplex: 'half', headers: { origin: base, ...headers } }),
+    stream: (url, body, headers, signal) => request(url, { method: 'POST', body, signal, duplex: 'half', headers: { origin: base, ...headers } }),
     post: (url, body = {}, { from = '/', headers } = {}) => request(url, {
       method: 'POST',
       body: body instanceof FormData ? body : new URLSearchParams(body),
@@ -116,6 +116,37 @@ test('an IPv6 network cannot avoid the limit by changing address', async () => {
     { headers: { 'x-forwarded-for': `2001:db8::${n}` } });
   for (let i = 1; i <= 10; i++) await login(i, 'wrong');
   assert.equal((await login(11, env.ADMIN_PASSWORD)).status, 429);
+});
+
+test('with the address of the proxy, nobody else can fake theirs to avoid the limit', async () => {
+  const trust = (value) => loadConfig({ ...env, TRUST_PROXY: value }).trustProxy;
+  assert.equal(trust(''), 1);
+  assert.equal(trust('0'), 0);
+  assert.deepEqual(trust('172.18.0.5, 10.1.0.0/16,fd00::/8'), ['172.18.0.5', '10.1.0.0/16', 'fd00::/8']);
+  for (const wrong of ['-1', '1.5', 'proxy', '172.18.0.5/33', '10.0.0.0/0', '10.0.0.0/8/8', '172.18.0.5,']) {
+    assert.throws(() => trust(wrong), /TRUST_PROXY/, wrong);
+  }
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'party-'));
+  const other = createApp(loadConfig({ ...env, TRUST_PROXY: '172.18.0.5', DATA_DIR: dir }));
+  const direct = await new Promise((resolve) => { const s = other.app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const login = (n) => fetch(`http://127.0.0.1:${direct.address().port}/admin/login`, {
+    method: 'POST', body: new URLSearchParams({ user: 'boss', password: 'wrong' }), headers: { 'x-forwarded-for': `10.7.0.${n}` },
+  });
+  for (let i = 1; i <= 10; i++) assert.equal((await login(i)).status, 400);
+  assert.equal((await login(11)).status, 429);
+  direct.close();
+  direct.closeAllConnections();
+  other.db.close();
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('the admin only answers at its exact path, so a rule of the proxy for /admin covers it', async () => {
+  const admin = await adminBrowser();
+  assert.equal((await admin.get('/admin')).status, 200);
+  for (const url of ['/ADMIN', '/Admin/login', `/aDmin/parties/${partyId}`, '/%61dmin']) {
+    assert.equal((await admin.get(url)).status, 404, url);
+  }
 });
 
 test('a player cannot use the admin', async () => {
@@ -247,6 +278,46 @@ test('a malformed form is a mistake of the sender, not a server error', async ()
   const broken = { 'content-type': 'multipart/form-data; boundary=x' };
   assert.equal((await b.post(url, { value: '1' }, { headers: broken })).status, 303);
   assert.equal(store.partySummary(partyId).results.length, 0);
+});
+
+test('a form with a long text is rejected', async () => {
+  const b = await playerBrowser(ana);
+  await b.post(`/games/${tetris.id}/results`, form({ value: '1', other: 'a'.repeat(2000) }));
+  assert.match((await b.get(`/games/${tetris.id}`)).text, /No se ha podido leer el formulario/);
+  assert.equal(store.partySummary(partyId).results.length, 0);
+});
+
+test('a guest cannot fill the memory with uploads that never end', async () => {
+  const b = await playerBrowser(ana);
+  const url = `/games/${tetris.id}/results`;
+  const abort = new AbortController();
+  const held = [1, 2].map(() => new Promise((resolve) => {
+    const body = new ReadableStream({
+      start: (controller) => controller.enqueue(Buffer.from('--x\r\nContent-Disposition: form-data; name="value"\r\n\r\n1')),
+      pull: () => { setTimeout(resolve, 100); return new Promise(() => {}); },
+    });
+    b.stream(url, body, { 'content-type': 'multipart/form-data; boundary=x' }, abort.signal).catch(() => {});
+  }));
+  await Promise.all(held);
+  assert.equal((await b.post(url, form({ value: '1' }))).status, 429);
+  const other = await playerBrowser(beto);
+  assert.equal((await other.post(url, form({ value: '1' }))).location, `/games/${tetris.id}`);
+
+  // Once the connections are lost, the player can record again.
+  abort.abort();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal((await b.post(url, form({ value: '2' }))).location, `/games/${tetris.id}`);
+  assert.equal(store.partySummary(partyId).results.length, 2);
+});
+
+test('a guest cannot send results without end', async () => {
+  const b = await playerBrowser(ana);
+  const url = `/games/${tetris.id}/results`;
+  for (let i = 0; i < 30; i++) assert.equal((await b.post(url, form({ value: String(i) }))).status, 303);
+  const blocked = await b.post(url, form({ value: '99' }));
+  assert.equal(blocked.status, 429);
+  assert.match(blocked.text, /demasiados resultados/);
+  assert.equal(store.partySummary(partyId).results.length, 30);
 });
 
 test('closing the party also stops the uploads in progress', async () => {
@@ -695,6 +766,14 @@ test('a player only votes for games of their own party', () => {
   const other = store.createParty({ name: 'Other' });
   store.createGame(other, { name: 'Pong', type: 'points' });
   assert.throws(() => store.setVotes(ana, [tetris.id, store.listGames(other)[0].id]), /no longer in the party/);
+  assert.deepEqual(store.listVotes(ana.id), []);
+});
+
+test('the same game cannot be voted twice', async () => {
+  store.updateParty(partyId, { name: 'Party', status: 'voting', votingEndsAt: inHours(1), gamesToPlay: 2 });
+  const b = await playerBrowser(ana);
+  await b.post('/votes', { [`position-${tetris.id}`]: '1', [`position-0${tetris.id}`]: '2' }, { from: '/party' });
+  assert.match((await b.get('/party')).text, /un puesto distinto/);
   assert.deepEqual(store.listVotes(ana.id), []);
 });
 

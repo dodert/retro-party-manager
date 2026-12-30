@@ -13,7 +13,7 @@
   <Config Name="Admin user" Target="ADMIN_USER" Default="admin" Description="User name for the admin" Type="Variable" Display="always" Required="true" Mask="false">admin</Config>
   <Config Name="Admin password" Target="ADMIN_PASSWORD" Default="" Description="At least 10 characters" Type="Variable" Display="always" Required="true" Mask="true"/>
   <Config Name="Public address" Target="BASE_URL" Default="" Description="For example https://party.example.com. Used in the links for the players" Type="Variable" Display="always" Required="true" Mask="false"/>
-  <Config Name="Reverse proxies" Target="TRUST_PROXY" Default="1" Description="Number of reverse proxies in front of the web. 0 if there are none" Type="Variable" Display="advanced" Required="false" Mask="false">1</Config>
+  <Config Name="Reverse proxies" Target="TRUST_PROXY" Default="1" Description="Number of reverse proxies in front of the web, or their addresses separated by commas, which is safer. 0 if there are none" Type="Variable" Display="advanced" Required="false" Mask="false">1</Config>
   <Config Name="Default language" Target="DEFAULT_LANG" Default="es" Description="Language of the interface: es or en" Type="Variable" Display="advanced" Required="false" Mask="false">es</Config>
   <Config Name="PUID" Target="PUID" Default="99" Description="User that owns the data" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Description="Group that owns the data" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>

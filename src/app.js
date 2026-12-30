@@ -44,6 +44,8 @@ export function createApp(config) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
+  // Otherwise /ADMIN would also work, and avoid a rule for /admin in the proxy or in Cloudflare.
+  app.enable('case sensitive routing');
   app.set('view engine', 'ejs');
   app.set('views', path.join(ROOT, 'views'));
   const assets = assetsPath(PUBLIC);

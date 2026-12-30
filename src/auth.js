@@ -76,27 +76,35 @@ export function networkOf(ip) {
   return groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(':');
 }
 
-/** Limits failed attempts per IP. Successful ones do not count: a whole party shares one IP. */
-export function createFailureLimiter({ max, windowMs }) {
-  const failures = new Map();
-  const current = (network) => {
-    const entry = failures.get(network);
+/** Counts events by key. Once a key has `max` of them, `isFull` until `windowMs` after the first one. */
+export function createCounter({ max, windowMs }) {
+  const entries = new Map();
+  const current = (key) => {
+    const entry = entries.get(key);
     return entry && entry.resetAt > Date.now() ? entry : null;
   };
   return {
+    isFull: (key) => (current(key)?.count ?? 0) >= max,
+    add(key) {
+      const time = Date.now();
+      for (const [other, entry] of entries) if (entry.resetAt <= time) entries.delete(other);
+      const entry = current(key) ?? { count: 0, resetAt: time + windowMs };
+      entry.count += 1;
+      entries.set(key, entry);
+    },
+  };
+}
+
+/** Limits failed attempts per IP. Successful ones do not count: a whole party shares one IP. */
+export function createFailureLimiter(options) {
+  const failures = createCounter(options);
+  return {
     check(ip) {
-      if ((current(networkOf(ip))?.count ?? 0) >= max) {
+      if (failures.isFull(networkOf(ip))) {
         throw new UserError('Too many failed attempts. Wait a few minutes and try again.', { status: 429 });
       }
     },
-    fail(ip) {
-      const network = networkOf(ip);
-      const time = Date.now();
-      for (const [key, entry] of failures) if (entry.resetAt <= time) failures.delete(key);
-      const entry = current(network) ?? { count: 0, resetAt: time + windowMs };
-      entry.count += 1;
-      failures.set(network, entry);
-    },
+    fail: (ip) => failures.add(networkOf(ip)),
   };
 }
 

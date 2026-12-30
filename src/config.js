@@ -1,9 +1,27 @@
+import net from 'node:net';
 import path from 'node:path';
 import { LANGUAGES } from './i18n.js';
 
 const MIN_PASSWORD_LENGTH = 10;
 
 const LANGUAGE_CODES = Object.keys(LANGUAGES);
+
+const isNetwork = (text) => {
+  const [address, bits, ...rest] = text.split('/');
+  const maxBits = { 4: 32, 6: 128 }[net.isIP(address)];
+  return Boolean(maxBits) && !rest.length && (bits === undefined || (/^\d+$/.test(bits) && Number(bits) >= 1 && Number(bits) <= maxBits));
+};
+
+/** Number of proxies in front, or the addresses of the ones to trust, separated by commas. */
+function parseTrustProxy(input) {
+  const text = input?.trim() || '1';
+  if (/^\d+$/.test(text)) return Number(text);
+  const networks = text.split(',').map((part) => part.trim());
+  if (!networks.every(isNetwork)) {
+    throw new Error('TRUST_PROXY must be a number of proxies or a list of addresses, for example 172.18.0.5 or 172.18.0.0/16.');
+  }
+  return networks;
+}
 
 export function loadConfig(env = process.env) {
   const adminUser = env.ADMIN_USER?.trim();
@@ -22,11 +40,6 @@ export function loadConfig(env = process.env) {
     baseUrl = url.origin;
   }
 
-  const trustProxy = Number(env.TRUST_PROXY || 1);
-  if (!Number.isInteger(trustProxy) || trustProxy < 0) {
-    throw new Error('TRUST_PROXY must be an integer greater than or equal to 0.');
-  }
-
   const defaultLang = env.DEFAULT_LANG?.trim() || 'es';
   if (!LANGUAGE_CODES.includes(defaultLang)) {
     throw new Error(`DEFAULT_LANG must be one of: ${LANGUAGE_CODES.join(', ')}.`);
@@ -36,7 +49,7 @@ export function loadConfig(env = process.env) {
     adminUser,
     adminPassword,
     baseUrl,
-    trustProxy,
+    trustProxy: parseTrustProxy(env.TRUST_PROXY),
     defaultLang,
     // Commit the image was built from.
     version: env.APP_VERSION?.slice(0, 7) || 'dev',
