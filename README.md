@@ -84,7 +84,7 @@ It posts when voting opens, the chosen games, new records in games by points, ch
 
 The same tab has a button to send the invitation by WhatsApp, and players see another one to join on their page. Both also work without a bot, by pasting the invitation link of the group.
 
-Each player can have a Telegram user name, added by them or by the admin in the **Players** tab, which then shows a button to open a chat with them. The other players do not see it in the app, and the bot does not use it.
+Each player can have a Telegram user name, added by them or by the admin in the **Players** tab, which then shows a button to open a chat with them. The other players do not see it in the app, but the bot mentions them with it in the group, as `@user (Name)`, in records, changes of leader and the podium. Mentions can be turned off in the **Telegram** tab, and the rankings never include them.
 
 The app only makes outgoing requests to `api.telegram.org`, so no port has to be opened. If Telegram cannot be reached it tries again for about 13 minutes. Messages waiting to be sent are lost if the container restarts.
 

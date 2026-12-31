@@ -20,7 +20,7 @@
           <button class="small"><%= t('Change name') %></button>
         </form>
         <form method="post" action="/admin/players/<%= p.id %>/telegram">
-          <%- include('../partials/telegram-field', { player: p, hint: t('Only you and the player see it here. Leave it empty to remove it.') }) %>
+          <%- include('../partials/telegram-field', { player: p, hint: t('To open a chat with the player and, if mentions are on, to mention them in the group. Leave it empty to remove it.') }) %>
           <button class="small"><%= t('Save Telegram') %></button>
         </form>
         <form method="post" action="/admin/players/<%= p.id %>/regenerate" data-confirm="<%= t('The current link and code of {name} will stop working. Create new ones?', { name: p.name }) %>">

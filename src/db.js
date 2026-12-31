@@ -140,6 +140,10 @@ const MIGRATIONS = [
   `
   ALTER TABLE players ADD COLUMN telegram TEXT;
   `,
+  // Whether the news mention the players by their Telegram user name.
+  `
+  ALTER TABLE telegram ADD COLUMN notify_mentions INTEGER NOT NULL DEFAULT 1;
+  `,
 ];
 
 export function openDb(dataDir) {

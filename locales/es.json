@@ -365,9 +365,11 @@
   "Your Telegram: {user}": "Tu Telegram: {user}",
   "Add your Telegram": "Añadir tu Telegram",
   "Telegram user name": "Usuario de Telegram",
-  "So that the party organiser can find you. The other players do not see it here.": "Para que el organizador de la party pueda localizarte. Los demás participantes no lo ven aquí.",
   "You can see or create it in Telegram, in Settings. Leave it empty to remove it.": "Puedes verlo o crearlo en Telegram, en Ajustes. Déjalo vacío para quitarlo.",
-  "Only you and the player see it here. Leave it empty to remove it.": "Aquí solo lo veis tú y el participante. Déjalo vacío para quitarlo.",
   "Save Telegram": "Guardar Telegram",
-  "Telegram chat: {user}": "Chat de Telegram: {user}"
+  "Telegram chat: {user}": "Chat de Telegram: {user}",
+  "So that the party organiser can find you and the bot can mention you in the Telegram group, where everyone would see it.": "Para que el organizador de la party pueda localizarte y el bot pueda mencionarte en el grupo de Telegram, donde lo verían todos.",
+  "To open a chat with the player and, if mentions are on, to mention them in the group. Leave it empty to remove it.": "Para abrir un chat con el participante y, si las menciones están activadas, mencionarlo en el grupo. Déjalo vacío para quitarlo.",
+  "Mentions": "Menciones",
+  "Records, leaders and the podium mention the players who have a Telegram user name, and everyone in the group sees it.": "Los récords, los líderes y el podio mencionan a los participantes que tienen usuario de Telegram, y lo ve todo el grupo."
 }

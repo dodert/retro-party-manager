@@ -347,10 +347,10 @@ export function createStore(db) {
     run('UPDATE telegram SET lang = ? WHERE party_id = ?', lang, partyId);
   });
 
-  const updateTelegramNews = (partyId, { voting, records, leader, podium, ranking, standings }) =>
+  const updateTelegramNews = (partyId, { voting, records, leader, podium, ranking, standings, mentions }) =>
     run(`UPDATE telegram SET notify_voting = ?, notify_records = ?, notify_leader = ?, notify_podium = ?, notify_ranking = ?,
-           notify_standings = ?
-         WHERE party_id = ?`, ...[voting, records, leader, podium, ranking, standings].map((choice) => (choice ? 1 : 0)), partyId);
+           notify_standings = ?, notify_mentions = ?
+         WHERE party_id = ?`, ...[voting, records, leader, podium, ranking, standings, mentions].map((choice) => (choice ? 1 : 0)), partyId);
 
   const connectTelegram = (partyId, { chatId, title, topicId }) =>
     run(`UPDATE telegram SET chat_id = ?, chat_title = ?, topic_id = ?,

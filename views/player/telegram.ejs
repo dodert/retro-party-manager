@@ -1,6 +1,6 @@
 <%- include('top', { section: 'telegram' }) %>
 <h1><%= t('Your Telegram') %></h1>
-<p class="subtitle"><%= t('So that the party organiser can find you. The other players do not see it here.') %></p>
+<p class="subtitle"><%= t('So that the party organiser can find you and the bot can mention you in the Telegram group, where everyone would see it.') %></p>
 <form method="post" action="/telegram">
   <%- include('../partials/telegram-field', { player: me, hint: t('You can see or create it in Telegram, in Settings. Leave it empty to remove it.') }) %>
   <button class="primary"><%= t('Save') %></button>
