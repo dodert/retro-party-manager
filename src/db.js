@@ -121,6 +121,15 @@ const MIGRATIONS = [
   );
   INSERT INTO telegram (party_id) SELECT id FROM parties;
   `,
+  // The ranking becomes a single message that is edited, instead of a new one from time to time.
+  `
+  ALTER TABLE telegram ADD COLUMN notify_ranking INTEGER NOT NULL DEFAULT 1;
+  UPDATE telegram SET notify_ranking = 0 WHERE ranking_minutes = 0;
+  ALTER TABLE telegram DROP COLUMN ranking_minutes;
+  ALTER TABLE telegram DROP COLUMN last_ranking;
+  ALTER TABLE telegram ADD COLUMN ranking_message_id INTEGER;
+  ALTER TABLE telegram ADD COLUMN ranking_text TEXT;
+  `,
 ];
 
 export function openDb(dataDir) {

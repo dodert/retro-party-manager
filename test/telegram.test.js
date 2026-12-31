@@ -63,7 +63,9 @@ beforeEach(() => {
   store.createGame(partyId, { name: 'Tetris', type: 'points' });
   [ana, beto] = store.listPlayers(partyId);
   [, tetris] = store.listGames(partyId);
+  let messageId = 500;
   replies = {
+    sendMessage: () => ({ message_id: ++messageId }),
     getUpdates: () => [{ message: { chat: CHAT, text: `/connect ${telegram.connectCode(partyId)}` } }, { message: { chat: { id: 5 }, text: 'hi' } }, { my_chat_member: {} }],
     getChat: CHAT,
     getMe: { id: 9 },
@@ -83,6 +85,8 @@ async function post(url, body = {}) {
   const flash = res.headers.getSetCookie().find((line) => line.startsWith('flash='));
   return JSON.parse(decodeURIComponent(flash.slice('flash='.length).split(';')[0]));
 }
+/** Leaves on only this news. */
+const news = (chosen) => store.updateTelegramNews(partyId, chosen);
 const connected = () => store.connectTelegram(partyId, { chatId: CHAT.id, title: CHAT.title, topicId: 77 });
 async function sent() {
   await telegram.settled();
@@ -139,6 +143,7 @@ test('connecting explains what is missing in the group and changes nothing', asy
 
 test('posts records and changes of leader, but not every score', async () => {
   connected();
+  news({ voting: 1, records: 1, leader: 1, podium: 1 });
   await score(ana, tetris, '1000');
   await score(beto, tetris, '900');
   await score(ana, tetris, '950');
@@ -150,13 +155,14 @@ test('posts records and changes of leader, but not every score', async () => {
   assert.match(message.text, /Beto se pone en cabeza/);
   assert.equal(message.disable_notification, true);
 
-  store.updateTelegramNews(partyId, { rankingMinutes: 0 });
+  news({});
   await score(ana, tetris, '3000');
   assert.equal((await sent()).length, 1);
 });
 
 test('posts the voting, the chosen games and the podium, with names escaped', async () => {
   connected();
+  news({ voting: 1, records: 1, leader: 1, podium: 1 });
   store.renamePlayer(ana.id, '<b>Ana & co');
   const settings = `/admin/parties/${partyId}/settings`;
   await post(settings, { name: 'Party', status: 'voting', votingEndsAt: '2099-01-01T20:00', gamesToPlay: 1 });
@@ -174,27 +180,71 @@ test('posts the voting, the chosen games and the podium, with names escaped', as
   assert.doesNotMatch(texts[2], /Beto/);
 });
 
-test('posts the ranking at its interval only when it has changed, in the language of the group', async () => {
+test('the ranking is one message, edited with every change', async () => {
   connected();
+  news({ ranking: 1 });
   store.updateTelegramGroup(partyId, { inviteLink: '', lang: 'en' });
-  store.addResult({ game: tetris, player: ana, value: '10' });
-  const hour = Date.UTC(2026, 11, 31, 20);
-  telegram.postScheduledRankings(hour + 60_000);
-  assert.equal((await sent()).length, 0);
-  telegram.postScheduledRankings(hour);
-  telegram.postScheduledRankings(hour + 3_600_000);
+  const edits = () => calls.filter((c) => c.method === 'editMessageText').map((c) => c.params);
+  await score(ana, tetris, '10');
+  await score(beto, tetris, '20');
+  const [message, ...others] = await sent();
+  assert.match(message.text, /Ranking of Party.*\n🥇 Ana.*\n\n<i>Updated: /s);
+  assert.equal(message.disable_notification, true);
+  assert.deepEqual(others, []);
+  assert.equal(edits().length, 1);
+  assert.equal(edits()[0].message_id, 501);
+  assert.match(edits()[0].text, /🥇 Beto/);
+  assert.equal(calls.filter((c) => c.method === 'pinChatMessage').length, 1);
+
+  // A worse score changes nothing, and other changes are found later.
+  await score(beto, tetris, '5');
+  telegram.refreshRankings();
+  await telegram.settled();
+  assert.equal(edits().length, 1);
+  store.renamePlayer(ana.id, 'Eva');
+  telegram.refreshRankings();
+  await telegram.settled();
+  assert.match(edits()[1].text, /Eva/);
+
+  // The admin posts it again: the new message replaces the old one.
+  await post(`${page}/post`, { kind: 'ranking' });
+  assert.equal((await sent())[1].disable_notification, false);
+  assert.deepEqual(calls.filter((c) => c.method === 'deleteMessage').map((c) => c.params.message_id), [501]);
+  await score(ana, tetris, '30');
+  await telegram.settled();
+  assert.equal(edits()[2].message_id, 502);
+});
+
+test('changes that arrive together edit the ranking once, and a deleted one is posted again', async () => {
+  connected();
+  news({ ranking: 1 });
+  await score(ana, tetris, '10');
+  await telegram.settled();
+  calls = [];
+  ['20', '30', '40'].forEach((value) => telegram.track(partyId, () => store.addResult({ game: tetris, player: beto, value })));
+  await telegram.settled();
+  assert.deepEqual(calls.map((c) => c.method), ['editMessageText']);
+
+  replies.editMessageText = { error_code: 400, description: 'Bad Request: message to edit not found' };
+  await score(ana, tetris, '50');
   assert.equal((await sent()).length, 1);
-  assert.match((await sent())[0].text, /Ranking of Party/);
-  store.addResult({ game: tetris, player: beto, value: '20' });
-  telegram.postScheduledRankings(hour + 7_200_000);
+  assert.equal(store.findTelegram(partyId).ranking_message_id, 502);
+
+  // Disconnecting with an update on its way does not stop the next group.
+  telegram.track(partyId, () => store.addResult({ game: tetris, player: beto, value: '60' }));
+  store.disconnectTelegram(partyId);
+  await telegram.settled();
+  connected();
+  await score(ana, tetris, '70');
   assert.equal((await sent()).length, 2);
 });
 
 test('waits when Telegram asks to, and a rejected message does not affect the web', async () => {
   connected();
+  news({ voting: 1, records: 1, leader: 1, podium: 1 });
   store.addResult({ game: tetris, player: ana, value: '10' });
   let attempts = 0;
-  replies.sendMessage = () => (++attempts === 1 ? { error_code: 429, description: 'Too Many Requests', parameters: { retry_after: 0.05 } } : true);
+  replies.sendMessage = () => (++attempts === 1 ? { error_code: 429, description: 'Too Many Requests', parameters: { retry_after: 0.05 } } : { message_id: 1 });
   assert.equal((await score(beto, tetris, '20')).type, 'ok');
   await telegram.settled();
   assert.equal(attempts, 2);
@@ -204,7 +254,7 @@ test('waits when Telegram asks to, and a rejected message does not affect the we
   await telegram.settled();
   assert.match(await get(page), /bot was kicked/);
   assert.match((await post(`${page}/post`, { kind: 'ranking' })).text, /bot was kicked/);
-  replies.sendMessage = true;
+  replies.sendMessage = { message_id: 1 };
   assert.equal((await post(`${page}/post`, { kind: 'ranking' })).type, 'ok');
   assert.equal((await post(`${page}/post`, { kind: 'podium' })).type, 'error');
   assert.doesNotMatch(await get(page), /bot was kicked/);

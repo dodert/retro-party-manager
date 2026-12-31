@@ -3,7 +3,7 @@ import { createFailureLimiter, safeEqual } from '../auth.js';
 import { UserError, notFound } from '../errors.js';
 import { setFlash } from '../flash.js';
 import { SAMPLE_GAMES } from '../sample-games.js';
-import { MAX_TEST_PLAYERS, RANKING_INTERVALS } from '../store.js';
+import { MAX_TEST_PLAYERS } from '../store.js';
 
 export function adminRoutes({ config, store, sessions, photos, telegram }) {
   const router = Router();
@@ -105,7 +105,6 @@ export function adminRoutes({ config, store, sessions, photos, telegram }) {
     postable: telegram.postable(party),
     lastError: telegram.lastError(party.id),
     defaultLang: config.defaultLang,
-    intervals: RANKING_INTERVALS,
   })));
 
   router.post('/parties/:partyId/telegram/group', (req, res) => {

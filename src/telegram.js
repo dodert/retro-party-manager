@@ -30,6 +30,7 @@ export function createTelegram({ config, store }) {
   const codes = new Map();
   const queues = new Map();
   const lastErrors = new Map();
+  const waitingRankings = new Set();
 
   async function call(method, params = {}) {
     let res, body;
@@ -66,29 +67,36 @@ export function createTelegram({ config, store }) {
 
   // Sending
 
-  const send = (settings, { title, lines = [], isSilent = false }) => {
+  const format = ({ title, lines = [] }) => {
     const shown = lines.length > MAX_LINES ? [...lines.slice(0, MAX_LINES), '…'] : lines;
-    return call('sendMessage', {
-      chat_id: settings.chat_id,
-      message_thread_id: settings.topic_id,
-      text: [`<b>${escapeHtml(title)}</b>`, ...shown.map(escapeHtml)].join('\n'),
-      parse_mode: 'HTML',
-      link_preview_options: { is_disabled: true },
-      disable_notification: isSilent,
-    });
+    return [`<b>${escapeHtml(title)}</b>`, ...shown.map(escapeHtml)].join('\n');
   };
+  const textParams = (text) => ({ text, parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
 
-  async function sendWithRetries(partyId, message) {
+  const sendText = (settings, text, isSilent) => call('sendMessage', {
+    chat_id: settings.chat_id,
+    message_thread_id: settings.topic_id,
+    ...textParams(text),
+    disable_notification: isSilent,
+  });
+  const send = (settings, message) => sendText(settings, format(message), Boolean(message.isSilent));
+
+  /** Runs `action` with the settings of the party until Telegram accepts it. */
+  async function withRetries(partyId, action) {
     for (let attempt = 0; ; attempt++) {
       // Read again each time, because the group may have been disconnected while waiting.
       const settings = connection(partyId);
-      if (!settings) return;
+      if (!settings) {
+        waitingRankings.delete(partyId);
+        return;
+      }
       try {
-        await send(settings, message);
-        lastErrors.delete(partyId);
+        // Nothing to send says nothing about the last error.
+        if (await action(settings) !== false) lastErrors.delete(partyId);
         return;
       } catch (err) {
-        lastErrors.set(partyId, err.message);
+        if (!(err instanceof TelegramError)) throw err;
+        lastErrors.set(partyId, err);
         if (!err.isTemporary || attempt >= RETRY_SECONDS.length) {
           console.warn(`Telegram message of party ${partyId} not sent: ${err.message}`);
           return;
@@ -98,12 +106,12 @@ export function createTelegram({ config, store }) {
     }
   }
 
-  /** Sends in the background and in order, so that Telegram never delays or breaks the web. */
-  function enqueue(partyId, message) {
+  /** Runs in the background and in order, so that Telegram never delays or breaks the web. */
+  function enqueueAction(partyId, action) {
     const previous = queues.get(partyId) ?? Promise.resolve();
-    queues.set(partyId, previous.then(() => sendWithRetries(partyId, message))
-      .catch((err) => console.error(err)));
+    queues.set(partyId, previous.then(() => withRetries(partyId, action)).catch((err) => console.error(err)));
   }
+  const enqueue = (partyId, message) => enqueueAction(partyId, (settings) => send(settings, message));
 
   /** Settings of a party that can post, or null. */
   function connection(partyId) {
@@ -115,7 +123,6 @@ export function createTelegram({ config, store }) {
 
   const rankingLines = ({ number, ordinal, t }, rows) => rows.map((row) =>
     `${['🥇', '🥈', '🥉'][row.rank - 1] ?? ordinal(row.rank)} ${row.player.name}: ${t('{points} pts', { points: number(row.total) })}`);
-  const rankingKey = (overall) => JSON.stringify(overall.map((row) => [row.player.id, row.total]));
   const withPoints = (overall) => overall.filter((row) => row.total > 0);
 
   const messages = {
@@ -148,15 +155,77 @@ export function createTelegram({ config, store }) {
     return party.status === 'closed' ? ['ranking', 'podium'] : ['ranking'];
   }
 
-  const rememberRanking = (partyId) =>
-    store.setLastRanking(partyId, rankingKey(store.partySummary(partyId).overall));
+  // The ranking: one message per party, edited when it changes
+
+  const rankingText = (settings) => format(messages.ranking(store.getParty(settings.party_id), translatorOf(settings)));
+  /** Its time is not part of the text that is compared, or it would always be different. */
+  const withTime = (settings, text) => {
+    const { t, dateTime } = translatorOf(settings);
+    return `${text}\n\n<i>${escapeHtml(t('Updated: {time}', { time: dateTime(new Date()) }))}</i>`;
+  };
+
+  /** Posts the ranking in a new message, which is the one edited from now on. */
+  async function postRanking(settings, isSilent) {
+    const text = rankingText(settings);
+    const { message_id: id } = await sendText(settings, withTime(settings, text), isSilent);
+    store.setRankingMessage(settings.party_id, id, text);
+    // Useful but not essential, and the bot may lack the permission.
+    await call('pinChatMessage', { chat_id: settings.chat_id, message_id: id, disable_notification: true }).catch(() => {});
+    if (settings.ranking_message_id) {
+      await call('deleteMessage', { chat_id: settings.chat_id, message_id: settings.ranking_message_id }).catch(() => {});
+    }
+  }
+
+  /** Returns false if there was nothing to send. */
+  async function updateRanking(settings) {
+    const { party_id: partyId, ranking_message_id: id } = settings;
+    if (!settings.notify_ranking) return false;
+    if (!id) {
+      if (!withPoints(store.partySummary(partyId).overall).length) return false;
+      return postRanking(settings, true);
+    }
+    const text = rankingText(settings);
+    if (text === settings.ranking_text) return false;
+    try {
+      await call('editMessageText', { chat_id: settings.chat_id, message_id: id, ...textParams(withTime(settings, text)) });
+    } catch (err) {
+      if (/message to edit not found|message can't be edited|MESSAGE_ID_INVALID/i.test(err.message)) {
+        // Someone deleted it, or the admin has just posted a newer one.
+        if (connection(partyId)?.ranking_message_id === id) await postRanking({ ...settings, ranking_message_id: null }, true);
+        return;
+      }
+      if (!/message is not modified/i.test(err.message)) throw err;
+    }
+    if (connection(partyId)?.ranking_message_id === id) store.setRankingMessage(partyId, id, text);
+  }
+
+  /** Several changes in a row are sent as one, because the ranking is read when its turn comes. */
+  function refreshRanking(partyId) {
+    if (waitingRankings.has(partyId) || !connection(partyId)?.notify_ranking) return;
+    waitingRankings.add(partyId);
+    enqueueAction(partyId, (settings) => {
+      waitingRankings.delete(partyId);
+      return updateRanking(settings);
+    });
+  }
+
+  /** Catches the changes that do not come from a result, such as a new player or a renamed one. */
+  function refreshRankings() {
+    if (!isConfigured) return;
+    for (const settings of store.listTelegramRankings()) {
+      // A group that rejects the bot is not tried every minute, only with the next result.
+      if (lastErrors.get(settings.party_id)?.isTemporary === false) continue;
+      if (rankingText(settings) !== settings.ranking_text) refreshRanking(settings.party_id);
+    }
+  }
 
   async function post(party, kind) {
     const settings = connection(party.id);
     if (!settings || !postable(party).includes(kind)) throw new UserError('This cannot be posted now.');
-    await showErrors(() => send(settings, messages[kind](party, translatorOf(settings))));
+    await showErrors(() => (kind === 'ranking'
+      ? postRanking(settings, false)
+      : send(settings, messages[kind](party, translatorOf(settings)))));
     lastErrors.delete(party.id);
-    if (kind === 'ranking') rememberRanking(party.id);
   }
 
   // News
@@ -179,8 +248,14 @@ export function createTelegram({ config, store }) {
     if (settings?.notify_voting) enqueue(partyId, messages.games(store.getParty(partyId), translatorOf(settings)));
   }
 
-  /** Runs a change in the results of a party and announces the records and the leaders that it brings. */
+  /** Runs a change in the results of a party, announces the records and leaders it brings and updates the ranking. */
   function track(partyId, change) {
+    const result = announce(partyId, change);
+    refreshRanking(partyId);
+    return result;
+  }
+
+  function announce(partyId, change) {
     const settings = connection(partyId);
     if (!settings || !(settings.notify_records || settings.notify_leader)) return change();
     const before = store.partySummary(partyId);
@@ -212,19 +287,6 @@ export function createTelegram({ config, store }) {
     // Silent, because there may be many during a party.
     if (news.length) enqueue(partyId, { title: news[0], lines: news.slice(1), isSilent: true });
     return result;
-  }
-
-  /** Posts the rankings that have changed, in the parties whose interval ends in this minute. */
-  function postScheduledRankings(time = Date.now()) {
-    if (!isConfigured) return;
-    for (const settings of store.listTelegramRankings()) {
-      if (Math.floor(time / MINUTE) % settings.ranking_minutes !== 0) continue;
-      const party = store.getParty(settings.party_id);
-      const { overall } = store.partySummary(party.id);
-      if (!withPoints(overall).length || rankingKey(overall) === settings.last_ranking) continue;
-      enqueue(party.id, messages.ranking(party, translatorOf(settings)));
-      rememberRanking(party.id);
-    }
   }
 
   // Connection
@@ -281,14 +343,14 @@ export function createTelegram({ config, store }) {
 
   let timer;
   return {
-    isConfigured, connectCode, connect, invitation, postable, post, statusChanged, gamesChosen, track, postScheduledRankings,
-    lastError: (partyId) => lastErrors.get(partyId),
+    isConfigured, connectCode, connect, invitation, postable, post, statusChanged, gamesChosen, track, refreshRankings,
+    lastError: (partyId) => lastErrors.get(partyId)?.message,
     /** Resolves when everything queued so far has been sent or dropped. */
     settled: () => Promise.all(queues.values()),
     start() {
       timer = setInterval(() => {
         try {
-          postScheduledRankings();
+          refreshRankings();
         } catch (err) {
           console.error(err);
         }

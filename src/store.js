@@ -11,8 +11,6 @@ const CODE_LENGTH = 8;
 const MAX_NAME_LENGTH = 60;
 const MAX_POINTS = 1e15;
 export const MAX_TEST_PLAYERS = 50;
-/** Minutes between the rankings posted in Telegram. They divide the hours of a day evenly; 0 is never. */
-export const RANKING_INTERVALS = [0, 30, 60, 120, 180];
 
 const now = () => new Date().toISOString();
 const newToken = () => crypto.randomBytes(18).toString('base64url');
@@ -317,10 +315,9 @@ export function createStore(db) {
 
   const findTelegram = (partyId) => get('SELECT * FROM telegram WHERE party_id = ?', partyId);
 
-  /** Open parties that post their ranking from time to time. */
+  /** Parties whose group shows the ranking. */
   const listTelegramRankings = () =>
-    all(`SELECT t.* FROM telegram t JOIN parties p ON p.id = t.party_id
-         WHERE p.status = 'open' AND t.chat_id IS NOT NULL AND t.ranking_minutes > 0`);
+    all('SELECT * FROM telegram WHERE chat_id IS NOT NULL AND notify_ranking = 1');
 
   const setInviteLink = (partyId, link) =>
     run('UPDATE telegram SET invite_link = ? WHERE party_id = ?', link, partyId);
@@ -335,20 +332,21 @@ export function createStore(db) {
     run('UPDATE telegram SET lang = ? WHERE party_id = ?', lang, partyId);
   });
 
-  const updateTelegramNews = (partyId, { voting, records, leader, podium, rankingMinutes }) => {
-    const minutes = Number(rankingMinutes);
-    if (!RANKING_INTERVALS.includes(minutes)) throw new UserError('Choose how often the ranking is posted.');
-    run(`UPDATE telegram SET notify_voting = ?, notify_records = ?, notify_leader = ?, notify_podium = ?, ranking_minutes = ?
-         WHERE party_id = ?`, ...[voting, records, leader, podium].map((choice) => (choice ? 1 : 0)), minutes, partyId);
-  };
+  const updateTelegramNews = (partyId, { voting, records, leader, podium, ranking }) =>
+    run(`UPDATE telegram SET notify_voting = ?, notify_records = ?, notify_leader = ?, notify_podium = ?, notify_ranking = ?
+         WHERE party_id = ?`, ...[voting, records, leader, podium, ranking].map((choice) => (choice ? 1 : 0)), partyId);
 
   const connectTelegram = (partyId, { chatId, title, topicId }) =>
-    run('UPDATE telegram SET chat_id = ?, chat_title = ?, topic_id = ? WHERE party_id = ?', chatId, title, topicId, partyId);
+    run(`UPDATE telegram SET chat_id = ?, chat_title = ?, topic_id = ?, ranking_message_id = NULL, ranking_text = NULL
+         WHERE party_id = ?`, chatId, title, topicId, partyId);
   /** The link goes too, because it belongs to the group. */
-  const disconnectTelegram = (partyId) =>
-    run('UPDATE telegram SET chat_id = NULL, chat_title = NULL, topic_id = NULL, invite_link = NULL, last_ranking = NULL WHERE party_id = ?', partyId);
-  const setLastRanking = (partyId, ranking) =>
-    run('UPDATE telegram SET last_ranking = ? WHERE party_id = ?', ranking, partyId);
+  const disconnectTelegram = tx((partyId) => {
+    connectTelegram(partyId, { chatId: null, title: null, topicId: null });
+    setInviteLink(partyId, null);
+  });
+  /** Remembers which message shows the ranking, and its text to know when to edit it. */
+  const setRankingMessage = (partyId, messageId, text) =>
+    run('UPDATE telegram SET ranking_message_id = ?, ranking_text = ? WHERE party_id = ?', messageId, text, partyId);
 
   // Test data
 
@@ -586,7 +584,7 @@ export function createStore(db) {
     listGames, getGame, createGame, updateGame, deleteGame,
     listVotes, setVotes, votingSummary, selectGames,
     findTelegram, listTelegramRankings, setInviteLink, updateTelegramGroup, updateTelegramNews,
-    connectTelegram, disconnectTelegram, setLastRanking,
+    connectTelegram, disconnectTelegram, setRankingMessage,
     addTestData,
     getResult, listMatches, listPendingMatches, findPossibleDuplicate, positionLimit, addResult, correctResult, listChanges, getChange, deleteResult,
     partySummary,
