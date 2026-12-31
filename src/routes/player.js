@@ -128,7 +128,18 @@ export function playerRoutes({ store, sessions, photos, telegram }) {
   });
 
   router.get('/telegram', requirePlayer, (req, res) => {
-    res.render('player/telegram', { title: res.locals.t('Your Telegram') });
+    res.render('player/telegram', {
+      title: res.locals.t('Your Telegram'),
+      hasBot: telegram.isConfigured,
+      botLink: telegram.playerLink(res.locals.me.id),
+    });
+  });
+
+  router.post('/telegram/disconnect', requirePlayer, (req, res) => {
+    const { me, t } = res.locals;
+    store.disconnectTelegramAccount(me.id);
+    setFlash(req, res, 'ok', t('Changes saved.'));
+    res.redirect(303, '/telegram');
   });
 
   router.post('/telegram', requirePlayer, (req, res) => {

@@ -34,6 +34,15 @@ document.querySelectorAll('[data-select]').forEach((input) => {
   input.addEventListener('focus', () => input.select());
 });
 
+// The page changes while the person is in another app.
+document.querySelectorAll('[data-reload-on-return]').forEach((link) => {
+  link.addEventListener('click', () => {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') window.location.reload();
+    });
+  });
+});
+
 document.querySelectorAll('[data-preview]').forEach((input) => {
   const image = document.createElement('img');
   image.className = 'photo';

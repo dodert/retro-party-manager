@@ -97,7 +97,9 @@ The same tab has a button to send the invitation by WhatsApp, and players see an
 
 Each player can have a Telegram user name, added by them or by the admin in the **Players** tab, which then shows a button to open a chat with them. The other players do not see it in the app, but the bot mentions them with it in the group, as `@user (Name)`, in records, changes of leader and the podium. Mentions can be turned off in the **Telegram** tab, and the rankings never include them.
 
-The app only makes outgoing requests to `api.telegram.org`, so no port has to be opened. If Telegram cannot be reached it tries again for about 13 minutes. Messages waiting to be sent are lost if the container restarts.
+Players without a user name can press **Connect Telegram** on their page, which opens the bot, and then **Start**. The app saves the identifier of their account, and the bot mentions them by their name. Telegram does not allow opening a chat from that identifier on a web page, so the admin does it by pressing the name in a mention.
+
+The app only makes outgoing requests to `api.telegram.org`, so no port has to be opened. It reads the messages that the bot receives to connect groups and players, and ignores the rest. Telegram only lets one program read them, so do not use the same bot in two containers at once. If Telegram cannot be reached it tries again for about 13 minutes. Messages waiting to be sent are lost if the container restarts.
 
 ## Development
 

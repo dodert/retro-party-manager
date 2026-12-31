@@ -188,9 +188,9 @@ export function createStore(db) {
   const findPlayerByToken = (token) => get('SELECT * FROM players WHERE token = ?', token);
   const findPlayerByCode = (code) => get('SELECT * FROM players WHERE code = ?', normalizeCode(code));
 
-  const insertPlayer = (partyId, name, { avatar = null, telegram = null } = {}) =>
-    run('INSERT INTO players (party_id, name, avatar, telegram, code, token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      partyId, name, avatar, telegram, newCode(), newToken(), now());
+  const insertPlayer = (partyId, name, { avatar = null, telegram = null, telegram_id: telegramId = null } = {}) =>
+    run('INSERT INTO players (party_id, name, avatar, telegram, telegram_id, code, token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      partyId, name, avatar, telegram, telegramId, newCode(), newToken(), now());
 
   const addPlayers = tx((partyId, text) => {
     const names = String(text ?? '').split(/\r?\n/).filter((line) => line.trim())
@@ -217,6 +217,11 @@ export function createStore(db) {
   /** An empty name removes it. */
   const setTelegramUser = (id, input) =>
     run('UPDATE players SET telegram = ? WHERE id = ?', cleanTelegramUser(input), id);
+
+  /** Keeps the user name that the player already had. Returns the player, or undefined if they were deleted. */
+  const connectTelegramAccount = (id, { accountId, userName = null }) =>
+    get('UPDATE players SET telegram_id = ?, telegram = COALESCE(telegram, ?) WHERE id = ? RETURNING *', accountId, userName, id);
+  const disconnectTelegramAccount = (id) => run('UPDATE players SET telegram_id = NULL WHERE id = ?', id);
 
   /** New link and code. The old ones stop working and open sessions are closed. */
   const regenerateAccess = tx((id) => {
@@ -658,6 +663,7 @@ export function createStore(db) {
   return {
     listParties, getParty, createParty, updateParty, deleteParty,
     listPlayers, getPlayer, findPlayerByToken, findPlayerByCode, addPlayers, renamePlayer, setAvatar, setTelegramUser,
+    connectTelegramAccount, disconnectTelegramAccount,
     regenerateAccess, deletePlayer,
     listGames, getGame, createGame, updateGame, deleteGame,
     listVotes, setVotes, votingSummary, selectGames,
