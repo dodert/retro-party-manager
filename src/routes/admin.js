@@ -106,6 +106,7 @@ export function adminRoutes({ config, store, sessions, photos, telegram }) {
     connectCode: telegram.connectCode(party.id),
     invitation: telegram.invitation(party),
     postable: telegram.postable(party),
+    postedBoards: telegram.postedBoards(party.id),
     lastError: telegram.lastError(party.id),
     defaultLang: config.defaultLang,
   })));
@@ -126,6 +127,12 @@ export function adminRoutes({ config, store, sessions, photos, telegram }) {
     const { party } = res.locals;
     await telegram.connect(party);
     done(req, res, telegramPage(party), 'Group connected. The bot has posted its first message.');
+  });
+
+  router.post('/parties/:partyId/telegram/remove', async (req, res) => {
+    const { party } = res.locals;
+    await telegram.removeBoard(party, req.body?.board);
+    done(req, res, telegramPage(party), 'Message deleted from the group. It will not be posted again unless you turn it on.');
   });
 
   router.post('/parties/:partyId/telegram/reset', async (req, res) => {

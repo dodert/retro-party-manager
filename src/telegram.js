@@ -411,6 +411,26 @@ export function createTelegram({ config, store }) {
     await startResultsTopic(party);
   });
 
+  /** Boards with a message in the group, even if they are no longer updated. */
+  const postedBoards = (partyId) => BOARDS.filter((board) => boardId(connection(partyId), board));
+
+  /** Deletes the message of a board and turns the board off, or the next change would post it again. */
+  const removeBoard = (party, board) => showErrors(async () => {
+    if (!postedBoards(party.id).includes(board)) throw new UserError('This message is no longer in the group.');
+    store.stopBoard(party.id, board);
+    const settings = connection(party.id);
+    try {
+      await call('deleteMessage', { chat_id: settings.chat_id, message_id: boardId(settings, board) });
+    } catch (err) {
+      if (/message can't be deleted|not enough rights/i.test(err.message)) {
+        throw new UserError('The bot will not update this message any more, but it cannot delete it. Give it permission to delete messages in the group and try again, or delete it by hand in Telegram.');
+      }
+      // Someone has already deleted it by hand.
+      if (!/message to delete not found|MESSAGE_ID_INVALID/i.test(err.message)) throw err;
+    }
+    store.setBoardMessage(party.id, board, null, null);
+  });
+
   /**
    * Deletes the results topic with all its messages and starts an empty one. The results of the party
    * stay, so its rankings are posted again.
@@ -538,7 +558,7 @@ export function createTelegram({ config, store }) {
 
   let timer;
   return {
-    isConfigured, playerLink, readUpdates, connectCode, connect, reset, invitation, postable, post, statusChanged, gamesChosen, track, refreshAllBoards,
+    isConfigured, playerLink, readUpdates, connectCode, connect, reset, postedBoards, removeBoard, invitation, postable, post, statusChanged, gamesChosen, track, refreshAllBoards,
     lastError: (partyId) => lastErrors.get(partyId)?.message,
     /** Resolves when everything queued so far has been sent or dropped. */
     settled: () => Promise.all(queues.values()),
