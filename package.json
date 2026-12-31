@@ -2,6 +2,7 @@
   "name": "retro-party-manager",
   "version": "0.1.0",
   "description": "Scores and rankings for retro gaming parties",
+  "license": "GPL-3.0-only",
   "private": true,
   "type": "module",
   "engines": {
