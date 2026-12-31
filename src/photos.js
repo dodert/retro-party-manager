@@ -8,6 +8,7 @@ import { UserError } from './errors.js';
 const MAX_UPLOAD_MB = 20;
 // A form can carry one field per rival, and a match has at most 99 players.
 const MAX_FIELDS = 120;
+const MAX_FIELD_BYTES = 1024;
 const MAX_MEGAPIXELS = 64;
 const MAX_SIDE = 1600;
 const FORMATS = ['jpeg', 'png', 'webp', 'heif', 'gif'];
@@ -24,19 +25,21 @@ export function createPhotos(dataDir) {
 
   const parser = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 1, fields: MAX_FIELDS },
+    limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 1, fields: MAX_FIELDS, fieldSize: MAX_FIELD_BYTES },
   }).single('photo');
 
-  /** Express middleware: parses the form and leaves the picture, if any, in req.file. */
-  const upload = (req, res, next) =>
+  /** Parses the form and leaves the picture, if any, in req.file. */
+  const upload = (req, res) => new Promise((resolve, reject) => {
     parser(req, res, (err) => {
-      if (err?.code === 'LIMIT_FILE_SIZE') return next(new UserError('The photo cannot be larger than {max} MB.', { params: { max: MAX_UPLOAD_MB } }));
+      if (err?.code === 'LIMIT_FILE_SIZE') return reject(new UserError('The photo cannot be larger than {max} MB.', { params: { max: MAX_UPLOAD_MB } }));
       // Fields such as value[a]=1 arrive as objects, and no form sends them. Only the rivals can be a list.
       const isText = (value) => typeof value === 'string';
       const isValid = !err && Object.entries(req.body ?? {}).every(([name, value]) =>
         isText(value) || (name === 'rivals' && Array.isArray(value) && value.every(isText)));
-      next(isValid ? undefined : new UserError('The form could not be read.'));
+      if (isValid) resolve();
+      else reject(new UserError('The form could not be read.'));
     });
+  });
 
   // A small file can hold a huge picture, so they are decoded one at a time to bound the memory.
   let queue = Promise.resolve();

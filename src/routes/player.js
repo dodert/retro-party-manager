@@ -1,9 +1,14 @@
 import { Router } from 'express';
-import { createFailureLimiter } from '../auth.js';
+import { createCounter, createFailureLimiter } from '../auth.js';
 import { avatars } from '../avatars.js';
 import { UserError, notFound } from '../errors.js';
 import { setFlash } from '../flash.js';
 import { isLocked, isVotingOpen } from '../store.js';
+
+// Uploads stay in memory until they are processed, and their photos in the disk for good, so a single
+// guest must not be able to fill either. Two at a time, because a phone may retry before the first one ends.
+const MAX_UPLOADS_AT_ONCE = 2;
+const MAX_SUBMISSIONS = { max: 30, windowMs: 10 * 60 * 1000 };
 
 /** Games voted in a form, most wanted first. Its fields are `position-<game id>`, empty if not voted. */
 function readBallot(body) {
@@ -11,10 +16,12 @@ function readBallot(body) {
     .filter(([name, value]) => /^position-\d+$/.test(name) && value)
     .map(([name, value]) => ({ gameId: Number(name.slice('position-'.length)), position: Number(value) }))
     .sort((a, b) => a.position - b.position);
-  if (votes.some((vote, i) => !Number.isInteger(vote.position) || vote.position === votes[i - 1]?.position)) {
+  const gameIds = votes.map((vote) => vote.gameId);
+  if (votes.some((vote, i) => !Number.isInteger(vote.position) || vote.position === votes[i - 1]?.position)
+    || new Set(gameIds).size < gameIds.length) {
     throw new UserError('Give each game a different position.');
   }
-  return votes.map((vote) => vote.gameId);
+  return gameIds;
 }
 
 export function playerRoutes({ store, sessions, photos }) {
@@ -150,18 +157,43 @@ export function playerRoutes({ store, sessions, photos }) {
     });
   });
 
-  router.post('/games/:id/results', requirePlayer, loadGame, photos.upload, async (req, res) => {
-    const { me, party, game } = res.locals;
-    const photo = await photos.save(req.file);
-    let id;
-    try {
-      requireOpen(party.id);
-      id = store.addResult({ game, player: me, value: req.body?.value, match: req.body?.match, rivals: req.body?.rivals, photo });
-    } catch (err) {
-      if (photo) await photos.remove([photo]);
-      throw err;
+  const submissions = createCounter(MAX_SUBMISSIONS);
+  const uploading = new Map();
+
+  /** Reads the form of a result and passes its photo to `record`, or deletes it if that fails. */
+  async function receiveResult(req, res, record) {
+    const { me, party } = res.locals;
+    requireOpen(party.id);
+    const uploads = uploading.get(me.id) ?? 0;
+    if (uploads >= MAX_UPLOADS_AT_ONCE) {
+      throw new UserError('Your previous results are still being sent. Wait a moment and try again.', { status: 429 });
     }
-    const { t } = res.locals;
+    if (submissions.isFull(me.id)) {
+      throw new UserError('You have sent too many results in a short time. Wait a few minutes and try again.', { status: 429 });
+    }
+    submissions.add(me.id);
+    uploading.set(me.id, uploads + 1);
+    try {
+      await photos.upload(req, res);
+      const photo = await photos.save(req.file);
+      try {
+        requireOpen(party.id);
+        return record(photo);
+      } catch (err) {
+        if (photo) await photos.remove([photo]);
+        throw err;
+      }
+    } finally {
+      const left = uploading.get(me.id) - 1;
+      if (left) uploading.set(me.id, left);
+      else uploading.delete(me.id);
+    }
+  }
+
+  router.post('/games/:id/results', requirePlayer, loadGame, async (req, res) => {
+    const { me, game, t } = res.locals;
+    const id = await receiveResult(req, res, (photo) =>
+      store.addResult({ game, player: me, value: req.body?.value, match: req.body?.match, rivals: req.body?.rivals, photo }));
     const duplicate = req.body?.match === 'new' && store.findPossibleDuplicate(id);
     if (duplicate) {
       setFlash(req, res, 'warning', t('Result recorded as a new match. Match {number} has the same players and your position is missing. If it is the same match, edit your result and choose match {number}.', { number: duplicate.number }));
@@ -190,16 +222,10 @@ export function playerRoutes({ store, sessions, photos }) {
     });
   });
 
-  router.post('/results/:id', requirePlayer, loadOwnResult, photos.upload, async (req, res) => {
-    const { party, game, result, t } = res.locals;
-    const photo = await photos.save(req.file);
-    try {
-      requireOpen(party.id);
-      store.correctResult(result.id, { value: req.body?.value, match: req.body?.match, rivals: req.body?.rivals, photo }, 'player');
-    } catch (err) {
-      if (photo) await photos.remove([photo]);
-      throw err;
-    }
+  router.post('/results/:id', requirePlayer, loadOwnResult, async (req, res) => {
+    const { game, result, t } = res.locals;
+    await receiveResult(req, res, (photo) =>
+      store.correctResult(result.id, { value: req.body?.value, match: req.body?.match, rivals: req.body?.rivals, photo }, 'player'));
     setFlash(req, res, 'ok', t('Changes saved.'));
     res.redirect(303, `/games/${game.id}`);
   });

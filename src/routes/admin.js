@@ -25,6 +25,8 @@ export function adminRoutes({ config, store, sessions, photos }) {
     const passwordOk = safeEqual(req.body?.password, config.adminPassword);
     if (!userOk || !passwordOk) {
       limiter.fail(req.ip);
+      // Both addresses help to spot attacks and to set TRUST_PROXY.
+      console.warn(`Failed admin login from ${req.ip} (connection from ${req.socket.remoteAddress})`);
       throw new UserError('Wrong user name or password.');
     }
     sessions.startAdmin(req, res);

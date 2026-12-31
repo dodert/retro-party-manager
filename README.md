@@ -34,10 +34,18 @@ Run a pre-release in a second container, with its own port and **its own data fo
 | `ADMIN_USER` | Yes | Admin user name. |
 | `ADMIN_PASSWORD` | Yes | Admin password, 10 characters or more. Restarting with a new one closes the admin sessions. |
 | `BASE_URL` | Recommended | Public address used in the links. Without it, the links use the address you open the admin with. |
-| `TRUST_PROXY` | No (1) | Number of reverse proxies in front. Set it to 0 if there are none. With a wrong number, the limit of failed logins can be avoided or can block everyone. |
+| `TRUST_PROXY` | No (1) | Reverse proxies in front: their addresses or how many there are. Set it to 0 if there are none. See [Security](#security). |
 | `DEFAULT_LANG` | No (`es`) | Language of the interface until each person chooses another: `es` or `en`. |
 | `TZ` | No | Time zone for dates. Unraid sets it by itself. |
 | `PUID`, `PGID` | No (99, 100) | Owner of the data. |
+
+### Security
+
+- **Use a long, random `ADMIN_PASSWORD`.** The admin can see and change everything, and its login page is on the internet.
+- **Set `TRUST_PROXY` to the address of your proxy**, for example `172.18.0.5`, or several addresses or networks separated by commas. The limit of failed logins depends on it. With a number, anyone who reaches the container port without going through the proxy, such as a guest on your Wi-Fi, can fake their address and avoid the limit. If the proxy has Cloudflare in front, add [its ranges](https://www.cloudflare.com/ips/) too. Do not include the network your guests use. With a wrong value, the limit can also block everyone.
+- **To check it**, type a wrong password in `/admin` from a phone on mobile data and look at the container log. It shows `Failed admin login from <address> (connection from <address>)`: the first one must be the public address of the phone, and the second one is that of your proxy.
+- **Do not open the container port on your router**, only the proxy.
+- **Do not share the data folder** on your network: the database holds the links and codes of the players.
 
 ### Backup
 
