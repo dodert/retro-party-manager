@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { isAvatar } from './avatars.js';
 import { UserError, notFound } from './errors.js';
-import { LANGUAGES } from './i18n.js';
+import { LANGUAGES, translators } from './i18n.js';
 import { findConflicts, findUnconfirmed, rankGame, rankOverall, votePoints } from './ranking.js';
 import { SAMPLE_GAMES } from './sample-games.js';
 
@@ -11,8 +11,10 @@ const CODE_LENGTH = 8;
 const MAX_NAME_LENGTH = 60;
 const MAX_POINTS = 1e15;
 export const MAX_TEST_PLAYERS = 50;
+export const MAX_TEST_RESULTS = 500;
 
 const now = () => new Date().toISOString();
+const pick = (items) => items[crypto.randomInt(items.length)];
 const newToken = () => crypto.randomBytes(18).toString('base64url');
 const newCode = () =>
   Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)]).join('');
@@ -27,6 +29,12 @@ export function statusLabel(party) {
   if (party.status === 'voting') return isVotingOpen(party) ? 'Voting open' : 'Voting ended';
   return party.status === 'open' ? 'Open' : 'Closed';
 }
+
+export const testPlayerName = ({ t }, number) => t('Test player {number}', { number });
+
+/** Only the name tells them apart, in any language, so a renamed test player counts as a real one. */
+const isTestPlayer = ({ name }) =>
+  Object.values(translators).some((translator) => name === testPlayerName(translator, name.match(/\d+/)?.[0]));
 
 /** A Telegram user name as people write it: ana_85, @ana_85 or https://t.me/ana_85. Also used by the form. */
 export const TELEGRAM_USER_PATTERN = String.raw`\s*(?:@|(?:https?:\/\/)?(?:www\.)?(?:t|telegram)\.me\/)?([A-Za-z][A-Za-z0-9_]{3,31})\/?\s*`;
@@ -397,6 +405,56 @@ export function createStore(db) {
     return { games: newGames.length, players: playerCount };
   });
 
+  const listTestPlayers = (partyId) => listPlayers(partyId).filter(isTestPlayer);
+  const listTestableGames = (partyId, players) =>
+    listGames(partyId).filter((g) => g.is_selected && players.length >= (g.type === 'points' ? 1 : 2));
+
+  /** Why test results cannot be added now, or null if they can. */
+  function testResultsProblem(partyId) {
+    if (getParty(partyId).status !== 'open') return 'The party must be open to add test results.';
+    const players = listTestPlayers(partyId);
+    if (!players.length) return 'Generate test players first.';
+    if (!listTestableGames(partyId, players).length) return 'Add a game first. Games by position need two test players.';
+    return null;
+  }
+
+  /** Around the best score of the game, so that some results are records. */
+  function randomPoints(game) {
+    const { best } = get('SELECT MAX(value) AS best FROM results WHERE game_id = ?', game.id);
+    const points = best ? best * (crypto.randomInt(40, 116) / 100) : crypto.randomInt(100, 5000) * 10;
+    return Math.min(Math.ceil(points), MAX_POINTS);
+  }
+
+  /** Like in a real party, one player creates the match and the others then note their own positions. */
+  function randomPosition(game, players) {
+    const isTest = (player) => players.some((p) => p.id === player.id);
+    const limit = positionLimit(game);
+    const freePositions = (match) =>
+      Array.from({ length: Math.min(match.players.length, limit) }, (_, i) => i + 1)
+        .filter((position) => !match.entries.some((r) => r.value === position));
+    // Matches with real players are left alone.
+    const started = listMatches(game).findLast((m) => m.pending.length && m.players.every(isTest) && freePositions(m).length);
+    if (started) return { player: pick(started.pending), value: pick(freePositions(started)), match: started.id };
+
+    const size = crypto.randomInt(2, Math.min(players.length, limit) + 1);
+    const others = [...players];
+    const members = Array.from({ length: size }, () => others.splice(crypto.randomInt(others.length), 1)[0]);
+    const [player, ...rivals] = members;
+    return { player, value: crypto.randomInt(1, size + 1), match: 'new', rivals: rivals.map((p) => p.id) };
+  }
+
+  /** Adds a random result of a test player, as if they had recorded it. */
+  const addTestResult = tx((partyId) => {
+    const problem = testResultsProblem(partyId);
+    if (problem) throw new UserError(problem);
+    const players = listTestPlayers(partyId);
+    const game = pick(listTestableGames(partyId, players));
+    return addResult({
+      game,
+      ...(game.type === 'points' ? { player: pick(players), value: randomPoints(game) } : randomPosition(game, players)),
+    });
+  });
+
   // Results
 
   const listResults = (partyId) =>
@@ -604,7 +662,7 @@ export function createStore(db) {
     listVotes, setVotes, votingSummary, selectGames,
     findTelegram, listTelegramBoards, setInviteLink, updateTelegramGroup, updateTelegramNews,
     connectTelegram, disconnectTelegram, setBoardMessage,
-    addTestData,
+    addTestData, testResultsProblem, addTestResult,
     getResult, listMatches, listPendingMatches, findPossibleDuplicate, positionLimit, addResult, correctResult, listChanges, getChange, deleteResult,
     partySummary,
   };
