@@ -14,6 +14,9 @@ const MAX_NAMES = 8;
 const BOARDS = ['ranking', 'standings', 'missing'];
 const PINNED_BOARDS = ['ranking', 'standings'];
 const MINUTE = 60_000;
+// Telegram answers as soon as a message arrives, or after this time without any.
+const READ_SECONDS = 50;
+const PLAYER_CODE_MS = 60 * MINUTE;
 const UNREACHABLE = 'Telegram cannot be reached';
 
 class TelegramError extends Error {
@@ -28,24 +31,27 @@ const escapeHtml = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms).unref(); });
 
 /**
- * Posts the news of each party in the results topic of its Telegram group. It only makes requests to
- * Telegram, so it needs no public address. The token is never stored, shown or logged.
+ * Posts the news of each party in the results topic of its Telegram group, and reads the messages that
+ * connect groups and players. It only makes requests to Telegram, so it needs no public address. The token is never stored, shown or logged.
  */
 export function createTelegram({ config, store }) {
   const isConfigured = Boolean(config.telegramToken);
   const codes = new Map();
+  const groups = new Map();
+  const playerCodes = new Map();
+  const stopping = new AbortController();
   const queues = new Map();
   const lastErrors = new Map();
   const waitingBoards = new Set();
 
-  async function call(method, params = {}) {
+  async function call(method, params = {}, timeout = TIMEOUT_MS) {
     let res, body;
     try {
       res = await fetch(`${config.telegramApi}/bot${config.telegramToken}/${method}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(params),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(timeout)]),
       });
       body = await res.json();
     } catch {
@@ -73,10 +79,11 @@ export function createTelegram({ config, store }) {
 
   // Sending
 
-  /** Each line is a text, or { heading: text }. */
+  /** The title and each line are a text or { html }, which is already escaped. A line can also be { heading: text }. */
   const format = ({ title, lines = [] }) => {
-    const bold = (text) => `<b>${escapeHtml(text)}</b>`;
-    return [bold(title), ...lines.map((line) => (line.heading ? bold(line.heading) : escapeHtml(line)))].join('\n');
+    const html = (text) => text.html ?? escapeHtml(text);
+    const bold = (text) => `<b>${html(text)}</b>`;
+    return [bold(title), ...lines.map((line) => (line.heading ? bold(line.heading) : html(line)))].join('\n');
   };
   const textParams = (text) => ({ text, parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
 
@@ -129,11 +136,16 @@ export function createTelegram({ config, store }) {
   // Messages
 
   const cap = (lines) => (lines.length > MAX_LINES ? [...lines.slice(0, MAX_LINES), '…'] : lines);
-  /** Mentions the player if possible. Only for news: the boards change too often to mention anyone. */
-  const mention = (settings, { name, telegram }) => (settings.notify_mentions && telegram ? `@${telegram} (${name})` : name);
+  /** The name as HTML, with a mention if possible. Only for news: the boards change too often to mention anyone. */
+  function mention(settings, { name, telegram, telegram_id: accountId }) {
+    const html = escapeHtml(name);
+    if (!settings.notify_mentions) return html;
+    if (telegram) return `@${telegram} (${html})`;
+    return accountId ? `<a href="tg://user?id=${accountId}">${html}</a>` : html;
+  }
   const place = ({ ordinal }, row, name = row.player.name) => `${['🥇', '🥈', '🥉'][row.rank - 1] ?? ordinal(row.rank)} ${name}`;
-  const rankingLines = (translator, rows, nameOf = (player) => player.name) => cap(rows.map((row) =>
-    `${place(translator, row, nameOf(row.player))}: ${translator.t('{points} pts', { points: translator.number(row.total) })}`));
+  const rankingLines = (translator, rows, nameOf = (player) => escapeHtml(player.name)) => cap(rows.map((row) =>
+    ({ html: `${place(translator, row, nameOf(row.player))}: ${translator.t('{points} pts', { points: translator.number(row.total) })}` })));
   const withPoints = (overall) => overall.filter((row) => row.total > 0);
 
   const lengthOf = (lines) => lines.reduce((sum, line) => sum + (line.heading ?? line).length + 1, 0);
@@ -336,6 +348,7 @@ export function createTelegram({ config, store }) {
     const after = store.partySummary(partyId);
 
     const { t, number, list } = translatorOf(settings);
+    // Texts with mentions, so they are HTML.
     const news = [];
     if (settings.notify_records) {
       for (const { game, rows: [first] } of after.gameRankings) {
@@ -343,7 +356,7 @@ export function createTelegram({ config, store }) {
         const previous = before.gameRankings.find((g) => g.game.id === game.id)?.rows[0];
         if (game.type === 'points' && previous && first?.best > previous.best) {
           news.push(t('🔥 New record in {game}: {player}, {points} pts (it was {previous}, by {rival})', {
-            game: game.name, player: mention(settings, first.player), points: number(first.best), previous: number(previous.best), rival: mention(settings, previous.player),
+            game: escapeHtml(game.name), player: mention(settings, first.player), points: number(first.best), previous: number(previous.best), rival: mention(settings, previous.player),
           }));
         }
       }
@@ -358,7 +371,7 @@ export function createTelegram({ config, store }) {
       }
     }
     // Silent, because there may be many during a party.
-    if (news.length) enqueue(partyId, { title: news[0], lines: news.slice(1), isSilent: true });
+    if (news.length) enqueue(partyId, { title: { html: news[0] }, lines: news.slice(1).map((html) => ({ html })), isSilent: true });
     return result;
   }
 
@@ -373,13 +386,10 @@ export function createTelegram({ config, store }) {
   /** Finds the group where the code was written and prepares its topics. */
   const connect = (party) => showErrors(async () => {
     if (!isConfigured) throw new UserError('Add the token of the bot first.');
-    const code = connectCode(party.id);
-    // A negative offset gives the last ones: the bot also receives what people say in its groups.
-    const updates = await call('getUpdates', { offset: -100, limit: 100, allowed_updates: ['message'] });
-    const found = updates.findLast((update) => update.message?.text?.includes(code));
-    if (!found) throw new UserError('The message with the code has not arrived. Check that the bot is in the group, send it again and press Connect.');
+    if (readError) throw readError;
+    if (!groups.has(party.id)) throw new UserError('The message with the code has not arrived. Check that the bot is in the group, send it again and press Connect.');
 
-    const chat = await call('getChat', { chat_id: found.message.chat.id });
+    const chat = await call('getChat', { chat_id: groups.get(party.id) });
     if (!chat.is_forum) throw new UserError('Turn on Topics in the settings of the group, send the message again and press Connect.');
     const me = await call('getMe');
     const member = await call('getChatMember', { chat_id: chat.id, user_id: me.id });
@@ -390,6 +400,7 @@ export function createTelegram({ config, store }) {
     const { t } = translatorOf(store.findTelegram(party.id));
     await openResultsTopic(party, chat);
     codes.delete(party.id);
+    groups.delete(party.id);
 
     // Useful but not essential: the group works without them.
     await call('editGeneralForumTopic', { chat_id: chat.id, name: t('Chat') }).catch(() => {});
@@ -448,9 +459,86 @@ export function createTelegram({ config, store }) {
     return settings.invite_link && t('Join the Telegram group of {party}: {link}', { party: party.name, link: settings.invite_link });
   }
 
+  /** Link that opens the bot and tells it who the player is, or null if the bot is not reachable yet. */
+  function playerLink(playerId) {
+    if (!botName) return null;
+    let entry = playerCodes.get(playerId);
+    if (!entry || entry.expiresAt <= Date.now()) {
+      entry = { code: crypto.randomBytes(16).toString('base64url') };
+      playerCodes.set(playerId, entry);
+    }
+    entry.expiresAt = Date.now() + PLAYER_CODE_MS;
+    return `https://t.me/${botName}?start=${entry.code}`;
+  }
+
+  // Reading
+
+  let botName = null;
+  let nextUpdate;
+  let readError = null;
+
+  /** Someone has pressed Start in the bot. */
+  async function connectPlayer({ chat, from }, code) {
+    const [playerId] = [...playerCodes].find(([, entry]) => entry.code === code && entry.expiresAt > Date.now()) ?? [];
+    const player = playerId && store.connectTelegramAccount(playerId, { accountId: from.id, userName: from.username });
+    if (!player) {
+      const { t } = translators[Object.hasOwn(translators, from.language_code) ? from.language_code : config.defaultLang];
+      await call('sendMessage', { chat_id: chat.id, text: t('This link is not valid. Open your page of the party, press Connect Telegram and then Start.') });
+      return;
+    }
+    const { t } = translatorOf(store.findTelegram(player.party_id));
+    const party = store.getParty(player.party_id);
+    await call('sendMessage', {
+      chat_id: chat.id, text: t('Hi {name}! Your Telegram is connected to {party}. You can go back to the web.', { name: player.name, party: party.name }),
+    });
+  }
+
+  async function readMessage(message) {
+    const [, command, code = ''] = message.text?.match(/^\/(start|connect)(?:@\w+)?(?:\s+([\w-]+))?\s*$/) ?? [];
+    if (command === 'start' && message.chat.type === 'private') await connectPlayer(message, code);
+    if (command === 'connect') {
+      const [partyId] = [...codes].find(([, partyCode]) => partyCode === code) ?? [];
+      if (partyId) groups.set(partyId, message.chat.id);
+    }
+  }
+
+  /** Reads the new messages, waiting for them up to `seconds`. Only one at a time: Telegram rejects the rest. */
+  async function readUpdates(seconds = 0) {
+    try {
+      botName ??= (await call('getMe')).username;
+      const updates = await call('getUpdates', { offset: nextUpdate, timeout: seconds, allowed_updates: ['message'] }, TIMEOUT_MS + seconds * 1000);
+      readError = null;
+      for (const update of updates) {
+        nextUpdate = update.update_id + 1;
+        // A reply that fails, for example because the person has blocked the bot, must not stop the rest.
+        if (update.message) await readMessage(update.message).catch((err) => console.warn(`Telegram message not answered: ${err.message}`));
+      }
+    } catch (err) {
+      readError = err;
+      throw err;
+    }
+  }
+
+  async function keepReading() {
+    let failures = 0;
+    let lastWarning;
+    while (!stopping.signal.aborted) {
+      try {
+        await readUpdates(READ_SECONDS);
+        failures = 0;
+        lastWarning = null;
+      } catch (err) {
+        if (stopping.signal.aborted) return;
+        if (err.message !== lastWarning) console.warn(`Telegram messages cannot be read: ${err.message}`);
+        lastWarning = err.message;
+        await wait((err.retryAfter ?? Math.min(5 * 2 ** failures++, 60)) * 1000);
+      }
+    }
+  }
+
   let timer;
   return {
-    isConfigured, connectCode, connect, reset, invitation, postable, post, statusChanged, gamesChosen, track, refreshAllBoards,
+    isConfigured, playerLink, readUpdates, connectCode, connect, reset, invitation, postable, post, statusChanged, gamesChosen, track, refreshAllBoards,
     lastError: (partyId) => lastErrors.get(partyId)?.message,
     /** Resolves when everything queued so far has been sent or dropped. */
     settled: () => Promise.all(queues.values()),
@@ -462,7 +550,11 @@ export function createTelegram({ config, store }) {
           console.error(err);
         }
       }, MINUTE);
+      if (isConfigured) keepReading();
     },
-    stop: () => clearInterval(timer),
+    stop() {
+      clearInterval(timer);
+      stopping.abort();
+    },
   };
 }

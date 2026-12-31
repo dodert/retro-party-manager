@@ -1,8 +1,23 @@
 <%- include('top', { section: 'telegram' }) %>
 <h1><%= t('Your Telegram') %></h1>
 <p class="subtitle"><%= t('So that the party organiser can find you and the bot can mention you in the Telegram group, where everyone would see it.') %></p>
+<% if (me.telegram_id) { %>
+  <form class="panel" method="post" action="/telegram/disconnect">
+    <h2><%= t('Telegram connected') %></h2>
+    <p><%= t('The bot knows who you are and can mention you, even without a user name.') %></p>
+    <button class="small"><%= t('Disconnect') %></button>
+  </form>
+<% } else if (hasBot) { %>
+  <section class="panel">
+    <h2><%= t('Connect Telegram') %></h2>
+    <p><%= t('You do not need a user name. Telegram opens: press Start there and come back here.') %></p>
+    <% if (botLink) { %>
+      <a class="button primary" href="<%= botLink %>" target="_blank" rel="noopener noreferrer" data-reload-on-return><%= t('Connect Telegram') %></a>
+    <% } else { %><p class="hint"><%= t('The bot is not available right now. Try again in a few minutes.') %></p><% } %>
+  </section>
+<% } %>
 <form method="post" action="/telegram">
-  <%- include('../partials/telegram-field', { player: me, hint: t('You can see or create it in Telegram, in Settings. Leave it empty to remove it.') }) %>
-  <button class="primary"><%= t('Save') %></button>
+  <%- include('../partials/telegram-field', { player: me, hint: t('Optional. You can see or create it in Telegram, in Settings. Leave it empty to remove it.') }) %>
+  <button class="<%= hasBot ? '' : 'primary' %>"><%= t('Save') %></button>
 </form>
 <%- include('bottom') %>

@@ -66,9 +66,9 @@ beforeEach(() => {
   let messageId = 500;
   replies = {
     sendMessage: () => ({ message_id: ++messageId }),
-    getUpdates: () => [{ message: { chat: CHAT, text: `/connect ${telegram.connectCode(partyId)}` } }, { message: { chat: { id: 5 }, text: 'hi' } }, { my_chat_member: {} }],
+    getUpdates: () => [{ update_id: 1, message: { chat: CHAT, text: `/connect ${telegram.connectCode(partyId)}` } }, { update_id: 2, message: { chat: { id: 5 }, text: 'hi' } }, { update_id: 3, my_chat_member: {} }],
     getChat: CHAT,
-    getMe: { id: 9 },
+    getMe: { id: 9, username: 'retro_bot' },
     getChatMember: { status: 'administrator', can_manage_topics: true },
     createForumTopic: { message_thread_id: 77 },
     createChatInviteLink: { invite_link: 'https://t.me/+abc_DEF-1' },
@@ -101,8 +101,10 @@ test('a token that is not valid stops the start without being shown', () => {
 
 test('connecting finds the group, prepares its topics and posts in the closed one', async () => {
   assert.match(await get(page), new RegExp(`/connect ${telegram.connectCode(partyId)}`));
+  await telegram.readUpdates();
+  calls = [];
   assert.equal((await post(`${page}/connect`)).type, 'ok');
-  assert.deepEqual(calls.map((c) => c.method), ['getUpdates', 'getChat', 'getMe', 'getChatMember', 'createForumTopic',
+  assert.deepEqual(calls.map((c) => c.method), ['getChat', 'getMe', 'getChatMember', 'createForumTopic',
     'editGeneralForumTopic', 'createChatInviteLink', 'closeForumTopic', 'sendMessage']);
   const [message] = await sent();
   assert.equal(message.chat_id, CHAT.id);
@@ -164,6 +166,7 @@ test('connecting explains what is missing in the group and changes nothing', asy
   const initial = replies;
   for (const [reply, expected] of cases) {
     replies = { ...initial, ...reply };
+    await telegram.readUpdates().catch(() => {});
     const flash = await post(`${page}/connect`);
     assert.equal(flash.type, 'error');
     assert.match(flash.text, expected);
@@ -236,6 +239,61 @@ test('the news mention the players with a Telegram user name, but the rankings d
   await post(`${page}/news`, all);
   await post(`${page}/post`, { kind: 'podium' });
   assert.match((await sent()).at(-1).text, /🥈 Beto: /);
+});
+
+test('a player without a user name connects Telegram from the bot and is mentioned by name', async () => {
+  const session = { cookie: sessionOf(await fetch(`${base}/u/${beto.token}`, { redirect: 'manual' })) };
+  const start = (text, chat = { id: 42, type: 'private' }, from = { id: 42 }) => {
+    replies.getUpdates = [{ update_id: 10, message: { chat, from, text } }];
+    calls = [];
+    return telegram.readUpdates();
+  };
+  await telegram.readUpdates();
+  const link = async () => (await get('/telegram', session)).match(/https:\/\/t\.me\/retro_bot\?start=([\w-]+)"/)?.[1];
+  const code = await link();
+  assert.ok(code.length <= 64 && !beto.token.includes(code));
+  assert.equal(await link(), code);
+
+  await start('/start');
+  assert.match((await sent())[0].text, /no es válido/);
+  await start('/start wrong', undefined, { id: 42, language_code: 'en' });
+  assert.match((await sent())[0].text, /not valid/);
+  await start(`/start ${code}`, CHAT);
+  assert.deepEqual(await sent(), []);
+  assert.equal(store.getPlayer(beto.id).telegram_id, null);
+
+  // Someone who has blocked the bot is connected anyway.
+  replies.sendMessage = { error_code: 403, description: 'Forbidden: bot was blocked by the user' };
+  await start(`/start ${code}`);
+  assert.equal(store.getPlayer(beto.id).telegram_id, 42);
+  assert.equal(calls.find((c) => c.method === 'getUpdates').params.offset, 11);
+  replies.sendMessage = { message_id: 1 };
+  assert.match(await get('/telegram', session), /Telegram conectado/);
+  assert.match(await get(`/admin/parties/${partyId}/players`), /Telegram conectado, sin @usuario/);
+
+  connected();
+  store.renamePlayer(beto.id, 'Beto <3');
+  news({ records: 1, leader: 1, ranking: 1, mentions: 1 });
+  await score(ana, tetris, '1000');
+  await score(beto, tetris, '2000');
+  const mention = '<a href="tg://user?id=42">Beto &lt;3</a>';
+  const texts = (await sent()).map((m) => m.text);
+  const [record] = texts.filter((text) => text.includes('Nuevo récord'));
+  assert.ok(record.includes(`Tetris: ${mention}, 2.000 pts`));
+  assert.ok(record.includes(`${mention} se pone en cabeza`));
+  assert.equal(texts.filter((text) => text.includes('tg://')).length, 1);
+
+  const copy = store.createParty({ name: 'Next', copyFrom: partyId, copyPlayers: true });
+  assert.deepEqual(store.listPlayers(copy).map((p) => p.telegram_id), [null, 42]);
+  await post(`${page}/news`, { records: 1 });
+  await score(ana, tetris, '3000');
+  assert.doesNotMatch((await sent()).at(-1).text, /tg:/);
+
+  await fetch(`${base}/telegram/disconnect`, { method: 'POST', redirect: 'manual', headers: { ...session, origin: base } });
+  assert.equal(store.getPlayer(beto.id).telegram_id, null);
+  // With a user name, the admin can open a chat too.
+  await start(`/start ${code}`, undefined, { id: 42, username: 'beto_90' });
+  assert.equal(store.getPlayer(beto.id).telegram, 'beto_90');
 });
 
 test('the ranking is one message, edited with every change', async () => {

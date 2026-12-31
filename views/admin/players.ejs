@@ -13,6 +13,7 @@
         <a class="button small" href="https://wa.me/?text=<%= encodeURIComponent(message) %>" target="_blank" rel="noopener noreferrer"><%= t('Send by WhatsApp') %></a>
         <% if (p.telegram) { %><a class="button small" href="https://t.me/<%= p.telegram %>" target="_blank" rel="noopener noreferrer"><%= t('Telegram chat: {user}', { user: `@${p.telegram}` }) %></a><% } %>
       </p>
+      <% if (p.telegram_id && !p.telegram) { %><p class="hint"><%= t('Telegram connected, without a user name. To open a chat, press their name where the bot mentions them.') %></p><% } %>
       <details>
         <summary><%= t('More options') %></summary>
         <form method="post" action="/admin/players/<%= p.id %>">

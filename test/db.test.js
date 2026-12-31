@@ -21,6 +21,7 @@ test('a database from the first version is upgraded and keeps its data', () => {
     DROP TABLE match_players;
     ALTER TABLE players DROP COLUMN avatar;
     ALTER TABLE players DROP COLUMN telegram;
+    ALTER TABLE players DROP COLUMN telegram_id;
     INSERT INTO parties (name, created_at) VALUES ('Old', '2026-12-27');
     INSERT INTO parties (name, is_open, created_at) VALUES ('Finished', 0, '2026-12-27');
     INSERT INTO players (party_id, name, code, token, created_at) VALUES (1, 'Ana', 'A', 'A', '2026-12-27');

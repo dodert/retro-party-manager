@@ -151,6 +151,10 @@ const MIGRATIONS = [
   ALTER TABLE telegram ADD COLUMN missing_message_id INTEGER;
   ALTER TABLE telegram ADD COLUMN missing_text TEXT;
   `,
+  // The Telegram account of the players who have connected it, which works without a user name.
+  `
+  ALTER TABLE players ADD COLUMN telegram_id INTEGER;
+  `,
 ];
 
 export function openDb(dataDir) {
