@@ -665,6 +665,39 @@ test('a player chooses an avatar and it is shown in the rankings', async () => {
   assert.deepEqual(store.listPlayers(copy).map((p) => p.avatar), ['ghost', 'owl', null]);
 });
 
+test('the player or the admin adds a Telegram user name, which other players do not see', async () => {
+  const b = await playerBrowser(ana);
+  assert.match((await b.get('/party')).text, /Añadir tu Telegram/);
+  assert.equal((await b.post('/telegram', { telegram: ' https://t.me/Ana_85/ ' }, { from: '/telegram' })).location, '/party');
+  assert.equal(store.getPlayer(ana.id).telegram, 'Ana_85');
+  assert.match((await b.get('/party')).text, /Tu Telegram: @Ana_85/);
+  assert.match((await b.get('/telegram')).text, /value="@Ana_85"/);
+
+  for (const telegram of ['ana', '@ana 85', '612345678', 'https://example.com/ana_85', 'https://t.me/+abcdefgh', 'ana_85"><b>']) {
+    assert.equal((await b.post('/telegram', { telegram }, { from: '/telegram' })).location, '/telegram', telegram);
+  }
+  assert.match((await b.get('/telegram')).text, /Eso no es un usuario de Telegram/);
+  assert.equal(store.getPlayer(ana.id).telegram, 'Ana_85');
+
+  const page = `/admin/parties/${partyId}/players`;
+  const url = `/admin/players/${beto.id}/telegram`;
+  assert.equal((await b.post(url, { telegram: '@beto_90' })).location, '/admin/login');
+  const admin = await adminBrowser();
+  assert.equal((await admin.post(url, { telegram: '@beto_90' }, { from: page })).location, page);
+  assert.match((await admin.get(page)).text, /href="https:\/\/t\.me\/beto_90"/);
+
+  const other = await playerBrowser(beto);
+  for (const path of ['/party', '/ranking', `/games/${tetris.id}`, `/games/${smash.id}`]) {
+    assert.doesNotMatch((await other.get(path)).text, /Ana_85/, path);
+  }
+
+  const copy = store.createParty({ name: 'Next', copyFrom: partyId, copyPlayers: true });
+  assert.deepEqual(store.listPlayers(copy).map((p) => p.telegram), ['Ana_85', 'beto_90', null]);
+  await admin.post(url, { telegram: '' }, { from: page });
+  assert.equal(store.getPlayer(beto.id).telegram, null);
+  assert.equal((await browser().post('/telegram', { telegram: '@ana_85' })).location, '/');
+});
+
 test('every avatar is a complete drawing', async (t) => {
   // The app blocks SVG in sharp, because nobody can upload one.
   const svgLoader = { operation: ['VipsForeignLoadSvg'] };

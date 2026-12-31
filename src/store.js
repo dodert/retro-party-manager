@@ -37,6 +37,17 @@ export const testPlayerName = ({ t }, number) => t('Test player {number}', { num
 const isTestPlayer = ({ name }) =>
   Object.values(translators).some((translator) => name === testPlayerName(translator, name.match(/\d+/)?.[0]));
 
+/** A Telegram user name as people write it: ana_85, @ana_85 or https://t.me/ana_85. Also used by the form. */
+export const TELEGRAM_USER_PATTERN = String.raw`\s*(?:@|(?:https?:\/\/)?(?:www\.)?(?:t|telegram)\.me\/)?([A-Za-z][A-Za-z0-9_]{3,31})\/?\s*`;
+
+function cleanTelegramUser(input) {
+  const text = String(input ?? '');
+  if (!text.trim()) return null;
+  const match = text.match(new RegExp(`^${TELEGRAM_USER_PATTERN}$`));
+  if (!match) throw new UserError('That is not a Telegram user name. It looks like @ana_85.');
+  return match[1];
+}
+
 export const normalizeCode = (input) => String(input ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 function cleanName(input) {
@@ -128,7 +139,7 @@ export function createStore(db) {
     run('INSERT INTO telegram (party_id) VALUES (?)', partyId);
     if (copyFrom) {
       const source = getParty(copyFrom);
-      if (copyPlayers) listPlayers(source.id).forEach((p) => insertPlayer(partyId, p.name, p.avatar));
+      if (copyPlayers) listPlayers(source.id).forEach((p) => insertPlayer(partyId, p.name, p));
       if (copyGames) {
         run(`INSERT INTO games (party_id, name, platform, type, max_players, created_at)
              SELECT ?, name, platform, type, max_players, ? FROM games WHERE party_id = ? ORDER BY id`,
@@ -178,9 +189,9 @@ export function createStore(db) {
   const findPlayerByToken = (token) => get('SELECT * FROM players WHERE token = ?', token);
   const findPlayerByCode = (code) => get('SELECT * FROM players WHERE code = ?', normalizeCode(code));
 
-  const insertPlayer = (partyId, name, avatar = null) =>
-    run('INSERT INTO players (party_id, name, avatar, code, token, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      partyId, name, avatar, newCode(), newToken(), now());
+  const insertPlayer = (partyId, name, { avatar = null, telegram = null } = {}) =>
+    run('INSERT INTO players (party_id, name, avatar, telegram, code, token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      partyId, name, avatar, telegram, newCode(), newToken(), now());
 
   const addPlayers = tx((partyId, text) => {
     const names = String(text ?? '').split(/\r?\n/).filter((line) => line.trim())
@@ -203,6 +214,10 @@ export function createStore(db) {
     if (!isAvatar(avatar)) throw new UserError('Choose an avatar.');
     run('UPDATE players SET avatar = ? WHERE id = ?', avatar, id);
   };
+
+  /** An empty name removes it. */
+  const setTelegramUser = (id, input) =>
+    run('UPDATE players SET telegram = ? WHERE id = ?', cleanTelegramUser(input), id);
 
   /** New link and code. The old ones stop working and open sessions are closed. */
   const regenerateAccess = tx((id) => {
@@ -341,10 +356,10 @@ export function createStore(db) {
     run('UPDATE telegram SET lang = ? WHERE party_id = ?', lang, partyId);
   });
 
-  const updateTelegramNews = (partyId, { voting, records, leader, podium, ranking, standings }) =>
+  const updateTelegramNews = (partyId, { voting, records, leader, podium, ranking, standings, mentions }) =>
     run(`UPDATE telegram SET notify_voting = ?, notify_records = ?, notify_leader = ?, notify_podium = ?, notify_ranking = ?,
-           notify_standings = ?
-         WHERE party_id = ?`, ...[voting, records, leader, podium, ranking, standings].map((choice) => (choice ? 1 : 0)), partyId);
+           notify_standings = ?, notify_mentions = ?
+         WHERE party_id = ?`, ...[voting, records, leader, podium, ranking, standings, mentions].map((choice) => (choice ? 1 : 0)), partyId);
 
   const connectTelegram = (partyId, { chatId, title, topicId }) =>
     run(`UPDATE telegram SET chat_id = ?, chat_title = ?, topic_id = ?,
@@ -642,7 +657,7 @@ export function createStore(db) {
 
   return {
     listParties, getParty, createParty, updateParty, deleteParty,
-    listPlayers, getPlayer, findPlayerByToken, findPlayerByCode, addPlayers, renamePlayer, setAvatar,
+    listPlayers, getPlayer, findPlayerByToken, findPlayerByCode, addPlayers, renamePlayer, setAvatar, setTelegramUser,
     regenerateAccess, deletePlayer,
     listGames, getGame, createGame, updateGame, deleteGame,
     listVotes, setVotes, votingSummary, selectGames,

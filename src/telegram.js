@@ -128,9 +128,11 @@ export function createTelegram({ config, store }) {
   // Messages
 
   const cap = (lines) => (lines.length > MAX_LINES ? [...lines.slice(0, MAX_LINES), '…'] : lines);
-  const place = ({ ordinal }, row) => `${['🥇', '🥈', '🥉'][row.rank - 1] ?? ordinal(row.rank)} ${row.player.name}`;
-  const rankingLines = (translator, rows) => cap(rows.map((row) =>
-    `${place(translator, row)}: ${translator.t('{points} pts', { points: translator.number(row.total) })}`));
+  /** Mentions the player if possible. Only for news: the boards change too often to mention anyone. */
+  const mention = (settings, { name, telegram }) => (settings.notify_mentions && telegram ? `@${telegram} (${name})` : name);
+  const place = ({ ordinal }, row, name = row.player.name) => `${['🥇', '🥈', '🥉'][row.rank - 1] ?? ordinal(row.rank)} ${name}`;
+  const rankingLines = (translator, rows, nameOf = (player) => player.name) => cap(rows.map((row) =>
+    `${place(translator, row, nameOf(row.player))}: ${translator.t('{points} pts', { points: translator.number(row.total) })}`));
   const withPoints = (overall) => overall.filter((row) => row.total > 0);
 
   const messages = {
@@ -189,9 +191,9 @@ export function createTelegram({ config, store }) {
         lines: [...sections.flat(), ...(hidden ? ['', t('Games that do not fit here: {count}', { count: hidden })] : []), ...ending],
       };
     },
-    podium(party, translator) {
+    podium(party, translator, settings) {
       const { overall } = store.partySummary(party.id);
-      return { title: translator.t('Final podium of {party}', { party: party.name }), lines: rankingLines(translator, withPoints(overall).filter((row) => row.rank <= 3)) };
+      return { title: translator.t('Final podium of {party}', { party: party.name }), lines: rankingLines(translator, withPoints(overall).filter((row) => row.rank <= 3), (player) => mention(settings, player)) };
     },
   };
 
@@ -275,7 +277,7 @@ export function createTelegram({ config, store }) {
     if (!settings || !postable(party).includes(kind)) throw new UserError('This cannot be posted now.');
     await showErrors(() => (BOARDS.includes(kind)
       ? postBoard(settings, kind, false)
-      : send(settings, messages[kind](party, translatorOf(settings)))));
+      : send(settings, messages[kind](party, translatorOf(settings), settings))));
     lastErrors.delete(party.id);
   }
 
@@ -290,7 +292,7 @@ export function createTelegram({ config, store }) {
       enqueue(party.id, messages.voting(party, translatorOf(settings)));
     }
     if (party.status === 'closed' && settings.notify_podium && postable(party).includes('podium')) {
-      enqueue(party.id, messages.podium(party, translatorOf(settings)));
+      enqueue(party.id, messages.podium(party, translatorOf(settings), settings));
     }
   }
 
@@ -321,7 +323,7 @@ export function createTelegram({ config, store }) {
         const previous = before.gameRankings.find((g) => g.game.id === game.id)?.rows[0];
         if (game.type === 'points' && previous && first?.best > previous.best) {
           news.push(t('🔥 New record in {game}: {player}, {points} pts (it was {previous}, by {rival})', {
-            game: game.name, player: first.player.name, points: number(first.best), previous: number(previous.best), rival: previous.player.name,
+            game: game.name, player: mention(settings, first.player), points: number(first.best), previous: number(previous.best), rival: mention(settings, previous.player),
           }));
         }
       }
@@ -331,7 +333,7 @@ export function createTelegram({ config, store }) {
       const ids = (rows) => rows.map((row) => row.player.id).sort().join();
       const [old, current] = [leaders(before), leaders(after)];
       if (old.length && current.length && ids(old) !== ids(current)) {
-        const params = { players: list(current.map((row) => row.player.name)), points: number(current[0].total) };
+        const params = { players: list(current.map((row) => mention(settings, row.player))), points: number(current[0].total) };
         news.push(current.length === 1 ? t('👑 {players} takes the lead with {points} pts', params) : t('👑 Tie for the lead at {points} pts: {players}', params));
       }
     }
