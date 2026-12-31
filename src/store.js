@@ -11,8 +11,7 @@ const CODE_LENGTH = 8;
 const MAX_NAME_LENGTH = 60;
 const MAX_POINTS = 1e15;
 export const MAX_TEST_PLAYERS = 50;
-/** How many test results can be added at once. */
-export const TEST_RESULT_COUNTS = [1, 5];
+export const MAX_TEST_RESULTS = 500;
 
 const now = () => new Date().toISOString();
 const pick = (items) => items[crypto.randomInt(items.length)];

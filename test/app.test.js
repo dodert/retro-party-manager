@@ -203,11 +203,13 @@ test('test results are recorded by the test players only, more with each press',
   assert.equal(store.partySummary(partyId).results.length, 0);
 
   await admin.post(`/admin/parties/${partyId}/test-data`, { games: 6, players: 4 }, { from: page });
-  assert.equal((await add(1)).location, `${page}#test-results`);
+  assert.equal((await add(1)).location, `${page}?count=1#test-results`);
   assert.equal(store.partySummary(partyId).results.length, 1);
-  await add(1000);
+  for (const count of [0, 501, 1.5, 'x']) await add(count);
   assert.equal(store.partySummary(partyId).results.length, 1);
-  for (let i = 0; i < 20; i++) await add(5);
+  await add(60);
+  await add(40);
+  assert.match((await admin.get(`${page}?count=40`)).text, /name="count" value="40"/);
 
   const { results, conflicts, games } = store.partySummary(partyId);
   assert.equal(results.length, 101);

@@ -3,7 +3,7 @@ import { createFailureLimiter, safeEqual } from '../auth.js';
 import { UserError, notFound } from '../errors.js';
 import { setFlash } from '../flash.js';
 import { SAMPLE_GAMES } from '../sample-games.js';
-import { MAX_TEST_PLAYERS, TEST_RESULT_COUNTS, testPlayerName } from '../store.js';
+import { MAX_TEST_PLAYERS, MAX_TEST_RESULTS, testPlayerName } from '../store.js';
 
 export function adminRoutes({ config, store, sessions, photos, telegram }) {
   const router = Router();
@@ -72,7 +72,8 @@ export function adminRoutes({ config, store, sessions, photos, telegram }) {
   router.get('/parties/:partyId/settings', partyPage('settings', 'Settings', (req, party) => ({
     maxTestGames: SAMPLE_GAMES.length,
     maxTestPlayers: MAX_TEST_PLAYERS,
-    testResultCounts: TEST_RESULT_COUNTS,
+    maxTestResults: MAX_TEST_RESULTS,
+    testResultCount: Number(req.query.count) || 5,
     testResultsProblem: store.testResultsProblem(party.id),
   })));
   router.get('/parties/:partyId/players', partyPage('players', 'Players', (req) => ({
@@ -158,11 +159,13 @@ export function adminRoutes({ config, store, sessions, photos, telegram }) {
   router.post('/parties/:partyId/test-results', (req, res) => {
     const { party } = res.locals;
     const count = Number(req.body?.count);
-    if (!TEST_RESULT_COUNTS.includes(count)) throw new UserError('Choose how many results to add.');
+    if (!Number.isInteger(count) || count < 1 || count > MAX_TEST_RESULTS) {
+      throw new UserError('Enter a number between 1 and {max}.', { params: { max: MAX_TEST_RESULTS } });
+    }
     // One by one, so that each has its own news in Telegram.
     for (let i = 0; i < count; i++) telegram.track(party.id, () => store.addTestResult(party.id));
-    // Back to the button, to press it again.
-    done(req, res, `/admin/parties/${party.id}/settings#test-results`,
+    // Back to the button and with the same number, to press it again.
+    done(req, res, `/admin/parties/${party.id}/settings?count=${count}#test-results`,
       count === 1 ? 'Test result added.' : '{count} test results added.', { count });
   });
 
