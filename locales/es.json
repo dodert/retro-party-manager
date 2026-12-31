@@ -359,5 +359,17 @@
   "Not played yet by: {players}": "Sin jugar: {players}",
   "Nobody has played yet: {games}": "Aún no ha jugado nadie: {games}",
   "More details on the web: {link}": "Más detalles en la web: {link}",
-  "Games that do not fit here: {count}": "Juegos que no caben aquí: {count}"
+  "Games that do not fit here: {count}": "Juegos que no caben aquí: {count}",
+  "That is not a Telegram user name. It looks like @ana_85.": "Eso no es un usuario de Telegram. Tiene esta forma: @ana_85.",
+  "Your Telegram": "Tu Telegram",
+  "Your Telegram: {user}": "Tu Telegram: {user}",
+  "Add your Telegram": "Añadir tu Telegram",
+  "Telegram user name": "Usuario de Telegram",
+  "You can see or create it in Telegram, in Settings. Leave it empty to remove it.": "Puedes verlo o crearlo en Telegram, en Ajustes. Déjalo vacío para quitarlo.",
+  "Save Telegram": "Guardar Telegram",
+  "Telegram chat: {user}": "Chat de Telegram: {user}",
+  "So that the party organiser can find you and the bot can mention you in the Telegram group, where everyone would see it.": "Para que el organizador de la party pueda localizarte y el bot pueda mencionarte en el grupo de Telegram, donde lo verían todos.",
+  "To open a chat with the player and, if mentions are on, to mention them in the group. Leave it empty to remove it.": "Para abrir un chat con el participante y, si las menciones están activadas, mencionarlo en el grupo. Déjalo vacío para quitarlo.",
+  "Mentions": "Menciones",
+  "Records, leaders and the podium mention the players who have a Telegram user name, and everyone in the group sees it.": "Los récords, los líderes y el podio mencionan a los participantes que tienen usuario de Telegram, y lo ve todo el grupo."
 }

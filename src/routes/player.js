@@ -127,6 +127,17 @@ export function playerRoutes({ store, sessions, photos, telegram }) {
     res.redirect(303, '/party');
   });
 
+  router.get('/telegram', requirePlayer, (req, res) => {
+    res.render('player/telegram', { title: res.locals.t('Your Telegram') });
+  });
+
+  router.post('/telegram', requirePlayer, (req, res) => {
+    const { me, t } = res.locals;
+    store.setTelegramUser(me.id, req.body?.telegram);
+    setFlash(req, res, 'ok', t('Changes saved.'));
+    res.redirect(303, '/party');
+  });
+
   // Read again after the upload, which can be slow: the party may have been closed meanwhile.
   const requireOpen = (partyId) => {
     const { status } = store.getParty(partyId);

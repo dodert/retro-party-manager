@@ -1,0 +1,8 @@
+<%# player, hint %>
+<label>
+  <%= t('Telegram user name') %>
+  <small><%= hint %></small>
+  <input name="telegram" value="<%= player.telegram ? `@${player.telegram}` : '' %>" placeholder="@ana_85" maxlength="80"
+    pattern="<%= telegramUserPattern %>" title="<%= t('That is not a Telegram user name. It looks like @ana_85.') %>"
+    autocomplete="off" autocapitalize="none" spellcheck="false">
+</label>

@@ -3,7 +3,7 @@
 A mobile-first web app to record scores and see rankings at retro gaming parties. The interface is in Spanish by default and can be switched to English.
 
 - **Admin** (`/admin`, with user name and password): creates parties, players and games, hands out access links and corrects results. The settings of each party can also fill it with real retro games and test players.
-- **Players**: enter with a personal link or a code, with no password. They choose a pixel art avatar, record results, with an optional photo, and see the rankings. They can edit their own results while the party is open and until the admin corrects them; every change is recorded with its author, date and previous value, and the admin can see it.
+- **Players**: enter with a personal link or a code, with no password. They choose a pixel art avatar, record results, with an optional photo, and see the rankings. They can also add their Telegram user name so that the admin can find them. They can edit their own results while the party is open and until the admin corrects them; every change is recorded with its author, date and previous value, and the admin can see it.
 
 ## Install on Unraid
 
@@ -83,6 +83,8 @@ A bot can post the news of each party in a Telegram group with two topics: one t
 It posts when voting opens, the chosen games, new records in games by points, changes of leader and the final podium. The ranking is a single pinned message that is edited with every change, instead of a new one each time. Another one, edited too, shows who plays each game and their rank, with a link to `BASE_URL`; with many games or players, it shows fewer players per game so that it fits in one message. Each one can be turned off, and the voting, the ranking and the podium can also be posted by hand. Records, leaders and both rankings arrive without sound, and single scores are not posted. The messages include the names of the players, so everyone in the group sees them.
 
 The same tab has a button to send the invitation by WhatsApp, and players see another one to join on their page. Both also work without a bot, by pasting the invitation link of the group.
+
+Each player can have a Telegram user name, added by them or by the admin in the **Players** tab, which then shows a button to open a chat with them. The other players do not see it in the app, but the bot mentions them with it in the group, as `@user (Name)`, in records, changes of leader and the podium. Mentions can be turned off in the **Telegram** tab, and the rankings never include them.
 
 The app only makes outgoing requests to `api.telegram.org`, so no port has to be opened. If Telegram cannot be reached it tries again for about 13 minutes. Messages waiting to be sent are lost if the container restarts.
 

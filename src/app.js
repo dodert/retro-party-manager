@@ -10,7 +10,7 @@ import { LANGUAGES, translators } from './i18n.js';
 import { createPhotos } from './photos.js';
 import { adminRoutes } from './routes/admin.js';
 import { playerRoutes } from './routes/player.js';
-import { createStore, isLocked, isVotingOpen, statusLabel } from './store.js';
+import { TELEGRAM_USER_PATTERN, createStore, isLocked, isVotingOpen, statusLabel } from './store.js';
 import { createTelegram } from './telegram.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -53,7 +53,7 @@ export function createApp(config) {
   app.set('view engine', 'ejs');
   app.set('views', path.join(ROOT, 'views'));
   const assets = assetsPath(PUBLIC);
-  Object.assign(app.locals, { assets, version: config.version, code: formatCode, languages: LANGUAGES, avatarOf, isLocked, isVotingOpen, statusLabel, dateTimeInput });
+  Object.assign(app.locals, { assets, version: config.version, code: formatCode, languages: LANGUAGES, avatarOf, isLocked, isVotingOpen, statusLabel, dateTimeInput, telegramUserPattern: TELEGRAM_USER_PATTERN });
 
   app.use((req, res, next) => {
     res.set({

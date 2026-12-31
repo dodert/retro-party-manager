@@ -180,6 +180,33 @@ test('posts the voting, the chosen games and the podium, with names escaped', as
   assert.doesNotMatch(texts[2], /Beto/);
 });
 
+test('the news mention the players with a Telegram user name, but the rankings do not', async () => {
+  connected();
+  store.setTelegramUser(beto.id, '@beto_90');
+  const all = { records: 1, leader: 1, podium: 1, ranking: 1, standings: 1 };
+  news({ ...all, mentions: 1 });
+  await score(ana, tetris, '1000');
+  await score(beto, tetris, '2000');
+  await score(ana, tetris, '3000');
+  await post(`${page}/post`, { kind: 'ranking' });
+  const settings = `/admin/parties/${partyId}/settings`;
+  await post(settings, { name: 'Party', status: 'closed' });
+  const texts = (await sent()).map((m) => m.text);
+  const find = (pattern) => texts.filter((text) => pattern.test(text));
+  assert.match(find(/Nuevo récord/)[0], /Tetris: @beto_90 \(Beto\), 2\.000 pts \(.*Ana\)/);
+  assert.match(find(/Nuevo récord/)[0], /@beto_90 \(Beto\) se pone en cabeza/);
+  assert.match(find(/Nuevo récord/)[1], /Ana, 3\.000 pts \(.*@beto_90 \(Beto\)\)/);
+  assert.match(find(/Podio/i)[0], /🥈 @beto_90 \(Beto\): /);
+  const boards = [...find(/Ranking/), ...calls.filter((c) => c.method === 'editMessageText').map((c) => c.params.text)];
+  assert.ok(boards.length > 2);
+  assert.ok(boards.every((text) => !text.includes('@beto_90')));
+
+  assert.match(await get(page), /name="mentions" value="1" checked/);
+  await post(`${page}/news`, all);
+  await post(`${page}/post`, { kind: 'podium' });
+  assert.match((await sent()).at(-1).text, /🥈 Beto: /);
+});
+
 test('the ranking is one message, edited with every change', async () => {
   connected();
   news({ ranking: 1 });
