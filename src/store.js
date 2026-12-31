@@ -375,9 +375,18 @@ export function createStore(db) {
     connectTelegram(partyId, { chatId: null, title: null, topicId: null });
     setInviteLink(partyId, null);
   });
+  /** Board names become part of the SQL, so only the known ones are accepted. */
+  const checkBoard = (board) => {
+    if (!['ranking', 'standings', 'missing'].includes(board)) throw new Error(`Unknown board: ${board}`);
+  };
+  /** Stops posting and updating a board. */
+  const stopBoard = (partyId, board) => {
+    checkBoard(board);
+    run(`UPDATE telegram SET notify_${board} = 0 WHERE party_id = ?`, partyId);
+  };
   /** Remembers which message shows a board, 'ranking', 'standings' or 'missing', and its text to know when to edit it. */
   const setBoardMessage = (partyId, board, messageId, text) => {
-    if (!['ranking', 'standings', 'missing'].includes(board)) throw new Error(`Unknown board: ${board}`);
+    checkBoard(board);
     run(`UPDATE telegram SET ${board}_message_id = ?, ${board}_text = ? WHERE party_id = ?`, messageId, text, partyId);
   };
 
@@ -668,7 +677,7 @@ export function createStore(db) {
     listGames, getGame, createGame, updateGame, deleteGame,
     listVotes, setVotes, votingSummary, selectGames,
     findTelegram, listTelegramBoards, setInviteLink, updateTelegramGroup, updateTelegramNews,
-    connectTelegram, disconnectTelegram, setBoardMessage,
+    connectTelegram, disconnectTelegram, stopBoard, setBoardMessage,
     addTestData, testResultsProblem, addTestResult,
     getResult, listMatches, listPendingMatches, findPossibleDuplicate, positionLimit, addResult, correctResult, listChanges, getChange, deleteResult,
     partySummary,

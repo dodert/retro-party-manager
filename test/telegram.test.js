@@ -409,6 +409,43 @@ test('the ranking of each game always fits in a message', async () => {
   }
 });
 
+test('a message of the group can be turned off, and deleted without being posted again', async () => {
+  connected();
+  await post(`${page}/news`, { standings: 1 });
+  await score(ana, tetris, '10');
+  assert.equal((await sent()).length, 1);
+  assert.doesNotMatch(await get(page), /value="missing">Borrar/);
+
+  news({ standings: 1, missing: 1 });
+  telegram.refreshAllBoards();
+  assert.match((await sent())[1].text, /Sin jugar en Party/);
+  assert.match(await get(page), /value="missing">Borrar/);
+
+  // Without the permission it stays in the group, but is no longer updated, and can be tried again.
+  replies.deleteMessage = { error_code: 400, description: "Bad Request: message can't be deleted" };
+  assert.match((await post(`${page}/remove`, { board: 'missing' })).text, /permiso para eliminar mensajes/);
+  assert.equal(store.findTelegram(partyId).notify_missing, 0);
+  calls = [];
+  replies.deleteMessage = true;
+  assert.equal((await post(`${page}/remove`, { board: 'missing' })).type, 'ok');
+  assert.deepEqual(calls.map((c) => [c.method, c.params.message_id]), [['deleteMessage', 502]]);
+  await score(beto, tetris, '20');
+  telegram.refreshAllBoards();
+  await telegram.settled();
+  assert.ok(!calls.some((c) => /Sin jugar en/.test(c.params.text)));
+  assert.equal(store.findTelegram(partyId).notify_standings, 1);
+  assert.equal((await post(`${page}/remove`, { board: 'missing' })).type, 'error');
+  assert.equal((await post(`${page}/remove`, { board: 'chat_id' })).type, 'error');
+
+  // One already deleted by hand is only forgotten, and turning it on posts it again.
+  replies.deleteMessage = { error_code: 400, description: 'Bad Request: message to delete not found' };
+  assert.equal((await post(`${page}/remove`, { board: 'standings' })).type, 'ok');
+  calls = [];
+  news({ standings: 1 });
+  telegram.refreshAllBoards();
+  assert.equal((await sent()).length, 1);
+});
+
 test('who has not played always fits in a message', async () => {
   connected();
   news({ missing: 1 });

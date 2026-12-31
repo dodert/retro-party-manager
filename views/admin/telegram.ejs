@@ -37,8 +37,20 @@
     <% [['voting', settings.notify_voting, t('Voting'), t('When it opens and when the games are chosen.')], ['records', settings.notify_records, t('Records'), t('When someone beats the best score of a game. Without sound.')], ['leader', settings.notify_leader, t('Leader'), t('When the first place of the ranking changes. Without sound.')], ['podium', settings.notify_podium, t('Podium'), t('When the party is closed.')], ['ranking', settings.notify_ranking, t('Ranking'), t('A single message, updated with every change. Without sound.')], ['standings', settings.notify_standings, t('Ranking of each game'), t('Who plays each game and their position, in another message that is updated too.')], ['missing', settings.notify_missing, t('Still to play'), t('Who has not played each game yet, in another message that is updated too.')], ['mentions', settings.notify_mentions, t('Mentions'), t('Records, leaders and the podium mention the players who have connected their Telegram or have a user name, and everyone in the group sees it.')]].forEach(([name, isOn, label, hint]) => { %>
       <label class="choice"><input type="checkbox" name="<%= name %>" value="1" <%= isOn ? 'checked' : '' %>><span><strong><%= label %></strong><small><%= hint %></small></span></label>
     <% }) %>
+    <p class="hint"><%= t('What you turn off is no longer posted or updated. Messages already in the group stay until you delete them.') %></p>
     <button class="primary"><%= t('Save') %></button>
   </form>
+  <% if (postedBoards.length) { %>
+    <form class="panel" method="post" action="<%= base %>/remove" data-confirm="<%= t('Delete this message from the group and stop posting it?') %>">
+      <h2><%= t('Delete messages from the group') %></h2>
+      <p class="hint"><%= t('Deletes the message and turns it off, so that the bot does not post it again.') %></p>
+      <p class="actions">
+        <% [['ranking', t('Delete the ranking')], ['standings', t('Delete the ranking of each game')], ['missing', t('Delete who has not played')]].filter(([board]) => postedBoards.includes(board)).forEach(([board, label]) => { %>
+          <button class="danger" name="board" value="<%= board %>"><%= label %></button>
+        <% }) %>
+      </p>
+    </form>
+  <% } %>
 <% } %>
 <form class="panel" method="post" action="<%= base %>/group">
   <h2><%= t('Invitation') %></h2>
