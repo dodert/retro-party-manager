@@ -359,5 +359,15 @@
   "Not played yet by: {players}": "Sin jugar: {players}",
   "Nobody has played yet: {games}": "Aún no ha jugado nadie: {games}",
   "More details on the web: {link}": "Más detalles en la web: {link}",
-  "Games that do not fit here: {count}": "Juegos que no caben aquí: {count}"
+  "Games that do not fit here: {count}": "Juegos que no caben aquí: {count}",
+  "That is not a Telegram user name. It looks like @ana_85.": "Eso no es un usuario de Telegram. Tiene esta forma: @ana_85.",
+  "Your Telegram": "Tu Telegram",
+  "Your Telegram: {user}": "Tu Telegram: {user}",
+  "Add your Telegram": "Añadir tu Telegram",
+  "Telegram user name": "Usuario de Telegram",
+  "So that the party organiser can find you. The other players do not see it here.": "Para que el organizador de la party pueda localizarte. Los demás participantes no lo ven aquí.",
+  "You can see or create it in Telegram, in Settings. Leave it empty to remove it.": "Puedes verlo o crearlo en Telegram, en Ajustes. Déjalo vacío para quitarlo.",
+  "Only you and the player see it here. Leave it empty to remove it.": "Aquí solo lo veis tú y el participante. Déjalo vacío para quitarlo.",
+  "Save Telegram": "Guardar Telegram",
+  "Telegram chat: {user}": "Chat de Telegram: {user}"
 }

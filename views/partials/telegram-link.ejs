@@ -1,3 +1,4 @@
-<% if (telegramLink) { %>
-  <p class="actions telegram-link"><a class="button small" href="<%= telegramLink %>" target="_blank" rel="noopener noreferrer"><%= t('Join the Telegram group') %></a></p>
-<% } %>
+<p class="actions telegram-link">
+  <% if (telegramLink) { %><a class="button small" href="<%= telegramLink %>" target="_blank" rel="noopener noreferrer"><%= t('Join the Telegram group') %></a><% } %>
+  <a class="button small" href="/telegram"><%= me.telegram ? t('Your Telegram: {user}', { user: `@${me.telegram}` }) : t('Add your Telegram') %></a>
+</p>

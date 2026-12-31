@@ -136,6 +136,10 @@ const MIGRATIONS = [
   ALTER TABLE telegram ADD COLUMN standings_message_id INTEGER;
   ALTER TABLE telegram ADD COLUMN standings_text TEXT;
   `,
+  // The Telegram user name of each player, without the @, so that the admin can find them.
+  `
+  ALTER TABLE players ADD COLUMN telegram TEXT;
+  `,
 ];
 
 export function openDb(dataDir) {

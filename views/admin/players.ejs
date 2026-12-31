@@ -11,12 +11,17 @@
       <p class="actions">
         <button type="button" class="small" data-copy="<%= message %>" data-copied="<%= t('Copied') %>" data-copy-failed="<%= t('Could not copy') %>"><%= t('Copy message') %></button>
         <a class="button small" href="https://wa.me/?text=<%= encodeURIComponent(message) %>" target="_blank" rel="noopener noreferrer"><%= t('Send by WhatsApp') %></a>
+        <% if (p.telegram) { %><a class="button small" href="https://t.me/<%= p.telegram %>" target="_blank" rel="noopener noreferrer"><%= t('Telegram chat: {user}', { user: `@${p.telegram}` }) %></a><% } %>
       </p>
       <details>
         <summary><%= t('More options') %></summary>
         <form method="post" action="/admin/players/<%= p.id %>">
           <label><%= t('Name') %><input name="name" value="<%= p.name %>" required maxlength="60"></label>
           <button class="small"><%= t('Change name') %></button>
+        </form>
+        <form method="post" action="/admin/players/<%= p.id %>/telegram">
+          <%- include('../partials/telegram-field', { player: p, hint: t('Only you and the player see it here. Leave it empty to remove it.') }) %>
+          <button class="small"><%= t('Save Telegram') %></button>
         </form>
         <form method="post" action="/admin/players/<%= p.id %>/regenerate" data-confirm="<%= t('The current link and code of {name} will stop working. Create new ones?', { name: p.name }) %>">
           <button class="small"><%= t('Create new link and code') %></button>

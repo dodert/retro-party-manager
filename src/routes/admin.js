@@ -170,6 +170,12 @@ export function adminRoutes({ config, store, sessions, photos, telegram }) {
     done(req, res, playersPage(player), 'Name changed.');
   });
 
+  router.post('/players/:id/telegram', (req, res) => {
+    const player = store.getPlayer(req.params.id);
+    store.setTelegramUser(player.id, req.body?.telegram);
+    done(req, res, playersPage(player), 'Changes saved.');
+  });
+
   router.post('/players/:id/regenerate', (req, res) => {
     const player = store.getPlayer(req.params.id);
     store.regenerateAccess(player.id);
