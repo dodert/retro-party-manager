@@ -1,0 +1,218 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import test, { after, before, beforeEach } from 'node:test';
+import { createApp } from '../src/app.js';
+import { loadConfig } from '../src/config.js';
+
+const TOKEN = '123:test-token';
+const env = { ADMIN_USER: 'boss', ADMIN_PASSWORD: 'a-long-password', TELEGRAM_BOT_TOKEN: TOKEN };
+const CHAT = { id: -1001234567890, title: 'Retro <group>', is_forum: true };
+let dataDir, fake, server, base, store, db, telegram, cookie;
+let calls, replies;
+
+const listen = (handler) => new Promise((resolve) => {
+  const created = http.createServer(handler).listen(0, '127.0.0.1', () => resolve(created));
+});
+// The first cookie only clears the previous session.
+const sessionOf = (res) => res.headers.getSetCookie().at(-1).split(';')[0];
+const urlOf = (s) => `http://127.0.0.1:${s.address().port}`;
+
+before(async () => {
+  // Stands in for Telegram: keeps the calls and answers what each test sets.
+  fake = await listen(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const method = req.url.replace(`/bot${TOKEN}/`, '');
+    const params = JSON.parse(body);
+    calls.push({ method, params });
+    const reply = replies[method];
+    const result = (typeof reply === 'function' ? reply(params) : reply) ?? true;
+    const failed = Boolean(result.error_code);
+    res.writeHead(failed ? result.error_code : 200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(failed ? { ok: false, ...result } : { ok: true, result }));
+  });
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'party-telegram-'));
+  const created = createApp({ ...loadConfig({ ...env, DATA_DIR: dataDir }), telegramApi: urlOf(fake) });
+  ({ store, db, telegram } = created);
+  server = await listen(created.app);
+  base = urlOf(server);
+  const res = await fetch(`${base}/admin/login`, {
+    method: 'POST', redirect: 'manual', headers: { origin: base }, body: new URLSearchParams({ user: env.ADMIN_USER, password: env.ADMIN_PASSWORD }),
+  });
+  cookie = sessionOf(res);
+});
+after(() => {
+  for (const s of [server, fake]) {
+    s.close();
+    s.closeAllConnections();
+  }
+  db.close();
+  fs.rmSync(dataDir, { recursive: true });
+});
+
+let partyId, page, ana, beto, tetris;
+beforeEach(() => {
+  calls = [];
+  partyId = store.createParty({ name: 'Party' });
+  page = `/admin/parties/${partyId}/telegram`;
+  store.addPlayers(partyId, 'Ana\nBeto');
+  store.createGame(partyId, { name: 'Pong', type: 'points' });
+  store.createGame(partyId, { name: 'Tetris', type: 'points' });
+  [ana, beto] = store.listPlayers(partyId);
+  [, tetris] = store.listGames(partyId);
+  replies = {
+    getUpdates: () => [{ message: { chat: CHAT, text: `/connect ${telegram.connectCode(partyId)}` } }, { message: { chat: { id: 5 }, text: 'hi' } }, { my_chat_member: {} }],
+    getChat: CHAT,
+    getMe: { id: 9 },
+    getChatMember: { status: 'administrator', can_manage_topics: true },
+    createForumTopic: { message_thread_id: 77 },
+    createChatInviteLink: { invite_link: 'https://t.me/+abc_DEF-1' },
+  };
+});
+
+const get = async (url, headers = { cookie }) => (await fetch(base + url, { headers })).text();
+/** Sends a form and returns the message shown afterwards. */
+async function post(url, body = {}) {
+  const res = await fetch(base + url, {
+    method: 'POST', redirect: 'manual', headers: { cookie, origin: base, referer: base + page }, body: new URLSearchParams(body),
+  });
+  assert.equal(res.status, 303);
+  const flash = res.headers.getSetCookie().find((line) => line.startsWith('flash='));
+  return JSON.parse(decodeURIComponent(flash.slice('flash='.length).split(';')[0]));
+}
+const connected = () => store.connectTelegram(partyId, { chatId: CHAT.id, title: CHAT.title, topicId: 77 });
+async function sent() {
+  await telegram.settled();
+  return calls.filter((c) => c.method === 'sendMessage').map((c) => c.params);
+}
+const score = (player, game, value) => post(`/admin/games/${game.id}/results`, { playerId: player.id, value });
+
+test('a token that is not valid stops the start without being shown', () => {
+  assert.throws(() => loadConfig({ ...env, TELEGRAM_BOT_TOKEN: 'secret' }), (err) => /TELEGRAM_BOT_TOKEN/.test(err.message) && !err.message.includes('secret'));
+  assert.equal(loadConfig({ ...env, TELEGRAM_BOT_TOKEN: ' ' }).telegramToken, null);
+});
+
+test('connecting finds the group, prepares its topics and posts in the closed one', async () => {
+  assert.match(await get(page), new RegExp(`/connect ${telegram.connectCode(partyId)}`));
+  assert.equal((await post(`${page}/connect`)).type, 'ok');
+  assert.deepEqual(calls.map((c) => c.method), ['getUpdates', 'getChat', 'getMe', 'getChatMember', 'createForumTopic',
+    'editGeneralForumTopic', 'createChatInviteLink', 'closeForumTopic', 'sendMessage']);
+  const [message] = await sent();
+  assert.equal(message.chat_id, CHAT.id);
+  assert.equal(message.message_thread_id, 77);
+
+  const html = await get(page);
+  assert.match(html, /Retro &lt;group&gt;/);
+  assert.match(html, /https:\/\/wa\.me\/\?text=[^"]*t\.me%2F%2Babc_DEF-1/);
+  assert.ok(!html.includes(TOKEN));
+
+  const login = await fetch(`${base}/u/${ana.token}`, { redirect: 'manual' });
+  const session = sessionOf(login);
+  assert.match(await get('/party', { cookie: session }), /href="https:\/\/t\.me\/\+abc_DEF-1"/);
+
+  await post(`${page}/disconnect`);
+  assert.equal(store.findTelegram(partyId).chat_id, null);
+  assert.doesNotMatch(await get('/party', { cookie: session }), /t\.me/);
+});
+
+test('connecting explains what is missing in the group and changes nothing', async () => {
+  const cases = [
+    [{ getUpdates: [] }, /no ha llegado/],
+    [{ getChat: { ...CHAT, is_forum: undefined } }, /Activa los temas/],
+    [{ getChatMember: { status: 'administrator', can_manage_topics: false } }, /administrador/],
+    [{ getChatMember: { status: 'member' } }, /administrador/],
+    [{ getUpdates: { error_code: 401, description: 'Unauthorized' } }, /Unauthorized/],
+  ];
+  const initial = replies;
+  for (const [reply, expected] of cases) {
+    replies = { ...initial, ...reply };
+    const flash = await post(`${page}/connect`);
+    assert.equal(flash.type, 'error');
+    assert.match(flash.text, expected);
+  }
+  assert.equal(store.findTelegram(partyId).chat_id, null);
+  assert.ok(!calls.some((c) => c.method === 'createForumTopic'));
+});
+
+test('posts records and changes of leader, but not every score', async () => {
+  connected();
+  await score(ana, tetris, '1000');
+  await score(beto, tetris, '900');
+  await score(ana, tetris, '950');
+  assert.deepEqual(await sent(), []);
+
+  await score(beto, tetris, '2000');
+  const [message] = await sent();
+  assert.match(message.text, /Nuevo récord en Tetris: Beto, 2\.000 pts/);
+  assert.match(message.text, /Beto se pone en cabeza/);
+  assert.equal(message.disable_notification, true);
+
+  store.updateTelegramNews(partyId, { rankingMinutes: 0 });
+  await score(ana, tetris, '3000');
+  assert.equal((await sent()).length, 1);
+});
+
+test('posts the voting, the chosen games and the podium, with names escaped', async () => {
+  connected();
+  store.renamePlayer(ana.id, '<b>Ana & co');
+  const settings = `/admin/parties/${partyId}/settings`;
+  await post(settings, { name: 'Party', status: 'voting', votingEndsAt: '2099-01-01T20:00', gamesToPlay: 1 });
+  await post(settings, { name: 'Party 2', status: 'voting', votingEndsAt: '2099-01-01T21:00', gamesToPlay: 1 });
+  await post(`/admin/parties/${partyId}/selection`, { games: tetris.id });
+  await score(ana, tetris, '1000');
+  await post(settings, { name: 'Party 2', status: 'closed' });
+
+  const texts = (await sent()).map((m) => m.text);
+  assert.equal(texts.length, 3);
+  assert.match(texts[0], /Votación abierta: Party/);
+  assert.match(texts[1], /• Tetris/);
+  assert.doesNotMatch(texts[1], /Pong/);
+  assert.match(texts[2], /🥇 &lt;b&gt;Ana &amp; co: 100 pts/);
+  assert.doesNotMatch(texts[2], /Beto/);
+});
+
+test('posts the ranking at its interval only when it has changed, in the language of the group', async () => {
+  connected();
+  store.updateTelegramGroup(partyId, { inviteLink: '', lang: 'en' });
+  store.addResult({ game: tetris, player: ana, value: '10' });
+  const hour = Date.UTC(2026, 11, 31, 20);
+  telegram.postScheduledRankings(hour + 60_000);
+  assert.equal((await sent()).length, 0);
+  telegram.postScheduledRankings(hour);
+  telegram.postScheduledRankings(hour + 3_600_000);
+  assert.equal((await sent()).length, 1);
+  assert.match((await sent())[0].text, /Ranking of Party/);
+  store.addResult({ game: tetris, player: beto, value: '20' });
+  telegram.postScheduledRankings(hour + 7_200_000);
+  assert.equal((await sent()).length, 2);
+});
+
+test('waits when Telegram asks to, and a rejected message does not affect the web', async () => {
+  connected();
+  store.addResult({ game: tetris, player: ana, value: '10' });
+  let attempts = 0;
+  replies.sendMessage = () => (++attempts === 1 ? { error_code: 429, description: 'Too Many Requests', parameters: { retry_after: 0.05 } } : true);
+  assert.equal((await score(beto, tetris, '20')).type, 'ok');
+  await telegram.settled();
+  assert.equal(attempts, 2);
+
+  replies.sendMessage = { error_code: 403, description: 'bot was kicked' };
+  assert.equal((await score(ana, tetris, '30')).type, 'ok');
+  await telegram.settled();
+  assert.match(await get(page), /bot was kicked/);
+  assert.match((await post(`${page}/post`, { kind: 'ranking' })).text, /bot was kicked/);
+  replies.sendMessage = true;
+  assert.equal((await post(`${page}/post`, { kind: 'ranking' })).type, 'ok');
+  assert.equal((await post(`${page}/post`, { kind: 'podium' })).type, 'error');
+  assert.doesNotMatch(await get(page), /bot was kicked/);
+});
+
+test('only accepts invitation links of Telegram', async () => {
+  for (const inviteLink of ['javascript:alert(1)', 'https://example.com/x', 'https://t.me.example.com/x', 'https://t.me/x"y']) {
+    assert.equal((await post(`${page}/group`, { inviteLink, lang: 'es' })).type, 'error', inviteLink);
+  }
+  assert.equal((await post(`${page}/group`, { inviteLink: 'https://t.me/+abc', lang: 'es' })).type, 'ok');
+});

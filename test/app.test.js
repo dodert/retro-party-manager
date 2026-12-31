@@ -158,7 +158,7 @@ test('every admin page loads', async () => {
   const id = store.addResult({ game: smash, player: ana, value: '1', match: 'new', rivals: String(beto.id) });
   const admin = await adminBrowser();
   const root = `/admin/parties/${partyId}`;
-  for (const url of ['/admin', root, `${root}/players`, `${root}/games`, `${root}/voting`, `${root}/ranking`, `${root}/settings`,
+  for (const url of ['/admin', root, `${root}/players`, `${root}/games`, `${root}/voting`, `${root}/ranking`, `${root}/telegram`, `${root}/settings`,
     `/admin/games/${smash.id}/results`, `/admin/games/${tetris.id}/results`, `/admin/results/${id}`]) {
     assert.equal((await admin.get(url)).status, 200, url);
   }

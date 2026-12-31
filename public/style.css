@@ -175,7 +175,10 @@ button, .button {
 .danger { color: #ff8fae; }
 .link { background: none; border: 0; color: var(--blue); text-decoration: underline; font-weight: 400; }
 button:disabled { opacity: .6; cursor: default; }
+.steps { padding-left: 1.25rem; }
+.steps li { margin-bottom: 1rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
+.telegram-link { margin-bottom: 1.5rem; }
 
 @media (min-width: 40rem) {
   .results li { grid-template-columns: 4rem 1fr auto auto; }

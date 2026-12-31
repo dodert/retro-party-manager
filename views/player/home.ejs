@@ -16,6 +16,7 @@
     <p class="actions"><a class="button small" href="/games/<%= m.game_id %>?match=<%= m.id %>"><%= t('Record my position') %></a></p>
   </div>
 <% }) %>
+<%- include('../partials/telegram-link') %>
 <h1><%= t('Choose a game') %></h1>
 <% if (!games.length) { %>
   <p class="empty"><%= t('There are no games yet. Check again when the party starts.') %></p>

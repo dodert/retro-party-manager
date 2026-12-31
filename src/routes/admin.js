@@ -3,9 +3,9 @@ import { createFailureLimiter, safeEqual } from '../auth.js';
 import { UserError, notFound } from '../errors.js';
 import { setFlash } from '../flash.js';
 import { SAMPLE_GAMES } from '../sample-games.js';
-import { MAX_TEST_PLAYERS } from '../store.js';
+import { MAX_TEST_PLAYERS, RANKING_INTERVALS } from '../store.js';
 
-export function adminRoutes({ config, store, sessions, photos }) {
+export function adminRoutes({ config, store, sessions, photos, telegram }) {
   const router = Router();
   const limiter = createFailureLimiter({ max: 10, windowMs: 15 * 60 * 1000 });
 
@@ -81,14 +81,61 @@ export function adminRoutes({ config, store, sessions, photos }) {
     const { party } = res.locals;
     const { name, date, status, votingEndsAt, gamesToPlay } = req.body ?? {};
     store.updateParty(party.id, { name, date, status, votingEndsAt, gamesToPlay });
+    telegram.statusChanged(party);
     done(req, res, `/admin/parties/${party.id}/settings`, 'Changes saved.');
   });
 
   router.post('/parties/:partyId/selection', (req, res) => {
     const { party } = res.locals;
     store.selectGames(party.id, req.body?.games);
+    if (party.status === 'voting') telegram.gamesChosen(party.id);
     done(req, res, `/admin/parties/${party.id}/voting`,
       party.status === 'voting' ? 'Games chosen. The party is open for results.' : 'Changes saved.');
+  });
+
+  // Telegram
+
+  const telegramPage = (party) => `/admin/parties/${party.id}/telegram`;
+
+  router.get('/parties/:partyId/telegram', partyPage('telegram', 'Telegram', (req, party) => ({
+    settings: store.findTelegram(party.id),
+    isConfigured: telegram.isConfigured,
+    connectCode: telegram.connectCode(party.id),
+    invitation: telegram.invitation(party),
+    postable: telegram.postable(party),
+    lastError: telegram.lastError(party.id),
+    defaultLang: config.defaultLang,
+    intervals: RANKING_INTERVALS,
+  })));
+
+  router.post('/parties/:partyId/telegram/group', (req, res) => {
+    const { party } = res.locals;
+    store.updateTelegramGroup(party.id, req.body ?? {});
+    done(req, res, telegramPage(party), 'Changes saved.');
+  });
+
+  router.post('/parties/:partyId/telegram/news', (req, res) => {
+    const { party } = res.locals;
+    store.updateTelegramNews(party.id, req.body ?? {});
+    done(req, res, telegramPage(party), 'Changes saved.');
+  });
+
+  router.post('/parties/:partyId/telegram/connect', async (req, res) => {
+    const { party } = res.locals;
+    await telegram.connect(party);
+    done(req, res, telegramPage(party), 'Group connected. The bot has posted its first message.');
+  });
+
+  router.post('/parties/:partyId/telegram/disconnect', (req, res) => {
+    const { party } = res.locals;
+    store.disconnectTelegram(party.id);
+    done(req, res, telegramPage(party), 'Group disconnected.');
+  });
+
+  router.post('/parties/:partyId/telegram/post', async (req, res) => {
+    const { party } = res.locals;
+    await telegram.post(party, req.body?.kind);
+    done(req, res, telegramPage(party), 'Posted in Telegram.');
   });
 
   router.post('/parties/:partyId/delete', async (req, res) => {
@@ -179,7 +226,8 @@ export function adminRoutes({ config, store, sessions, photos }) {
     const game = store.getGame(req.params.id);
     const { playerId, value, match, rivals } = req.body ?? {};
     if (!playerId) throw new UserError('Choose a player.');
-    store.addResult({ game, player: store.getPlayer(playerId), value, match, rivals });
+    const player = store.getPlayer(playerId);
+    telegram.track(game.party_id, () => store.addResult({ game, player, value, match, rivals }));
     done(req, res, `/admin/parties/${game.party_id}`, 'Result added.');
   });
 
@@ -190,13 +238,14 @@ export function adminRoutes({ config, store, sessions, photos }) {
 
   router.post('/results/:id', (req, res) => {
     const result = store.getResult(req.params.id);
-    store.correctResult(result.id, { value: req.body?.value, match: req.body?.match, rivals: req.body?.rivals }, 'admin');
+    telegram.track(result.party_id, () =>
+      store.correctResult(result.id, { value: req.body?.value, match: req.body?.match, rivals: req.body?.rivals }, 'admin'));
     done(req, res, `/admin/parties/${result.party_id}`, 'Result corrected.');
   });
 
   router.post('/results/:id/delete', async (req, res) => {
     const result = store.getResult(req.params.id);
-    await photos.remove(store.deleteResult(result.id));
+    await photos.remove(telegram.track(result.party_id, () => store.deleteResult(result.id)));
     done(req, res, `/admin/parties/${result.party_id}`, 'Result deleted.');
   });
 

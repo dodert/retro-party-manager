@@ -3,6 +3,7 @@
   <%- include('../partials/avatar', { player: me }) %>
   <span><strong><%= me.name %></strong><small><%= t('Change avatar') %></small></span>
 </a>
+<%- include('../partials/telegram-link') %>
 <% if (tally) { %>
   <h1><%= t('Voting ended') %></h1>
   <p class="subtitle"><%= t('The party organiser is choosing the games.') %></p>

@@ -11,6 +11,7 @@ import { createPhotos } from './photos.js';
 import { adminRoutes } from './routes/admin.js';
 import { playerRoutes } from './routes/player.js';
 import { createStore, isLocked, isVotingOpen, statusLabel } from './store.js';
+import { createTelegram } from './telegram.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -34,9 +35,12 @@ function dateTimeInput(date) {
 
 export function createApp(config) {
   const db = openDb(config.dataDir);
+  const store = createStore(db);
+  const telegram = createTelegram({ config, store });
   const context = {
     config,
-    store: createStore(db),
+    store,
+    telegram,
     sessions: createSessions(db),
     photos: createPhotos(config.dataDir),
   };
@@ -119,7 +123,7 @@ export function createApp(config) {
     res.status(status).render('error', { title: 'Error', message, isAdminArea: req.originalUrl.startsWith('/admin') });
   });
 
-  return { app, db, store: context.store };
+  return { app, db, store, telegram };
 }
 
 function refererPath(req) {

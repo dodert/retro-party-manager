@@ -9,6 +9,7 @@ test('a database from the first version is upgraded and keeps its data', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'party-db-'));
   let db = openDb(dir);
   db.exec(`
+    DROP TABLE telegram;
     DROP TABLE votes;
     ALTER TABLE games DROP COLUMN is_selected;
     ALTER TABLE parties DROP COLUMN voting_ends_at;
@@ -32,6 +33,7 @@ test('a database from the first version is upgraded and keeps its data', () => {
   assert.deepEqual(db.prepare('SELECT name, status FROM parties ORDER BY id').raw().all(),
     [['Old', 'open'], ['Finished', 'closed']]);
   assert.equal(db.prepare('SELECT is_selected FROM games').pluck().get(), 1);
+  assert.equal(db.prepare('SELECT COUNT(*) FROM telegram').pluck().get(), 2);
   assert.equal(db.prepare('SELECT COUNT(*) FROM result_changes').pluck().get(), 0);
   assert.deepEqual(db.prepare('SELECT * FROM match_players').all(), [{ match_id: 1, player_id: 1 }]);
   db.close();
