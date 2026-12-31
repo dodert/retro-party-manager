@@ -130,6 +130,12 @@ const MIGRATIONS = [
   ALTER TABLE telegram ADD COLUMN ranking_message_id INTEGER;
   ALTER TABLE telegram ADD COLUMN ranking_text TEXT;
   `,
+  // Another message that is edited: who plays each game and their rank.
+  `
+  ALTER TABLE telegram ADD COLUMN notify_standings INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE telegram ADD COLUMN standings_message_id INTEGER;
+  ALTER TABLE telegram ADD COLUMN standings_text TEXT;
+  `,
 ];
 
 export function openDb(dataDir) {

@@ -8,7 +8,7 @@ import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 
 const TOKEN = '123:test-token';
-const env = { ADMIN_USER: 'boss', ADMIN_PASSWORD: 'a-long-password', TELEGRAM_BOT_TOKEN: TOKEN };
+const env = { ADMIN_USER: 'boss', ADMIN_PASSWORD: 'a-long-password', TELEGRAM_BOT_TOKEN: TOKEN, BASE_URL: 'https://party.example.com' };
 const CHAT = { id: -1001234567890, title: 'Retro <group>', is_forum: true };
 let dataDir, fake, server, base, store, db, telegram, cookie;
 let calls, replies;
@@ -198,11 +198,11 @@ test('the ranking is one message, edited with every change', async () => {
 
   // A worse score changes nothing, and other changes are found later.
   await score(beto, tetris, '5');
-  telegram.refreshRankings();
+  telegram.refreshAllBoards();
   await telegram.settled();
   assert.equal(edits().length, 1);
   store.renamePlayer(ana.id, 'Eva');
-  telegram.refreshRankings();
+  telegram.refreshAllBoards();
   await telegram.settled();
   assert.match(edits()[1].text, /Eva/);
 
@@ -237,6 +237,49 @@ test('changes that arrive together edit the ranking once, and a deleted one is p
   connected();
   await score(ana, tetris, '70');
   assert.equal((await sent()).length, 2);
+});
+
+test('the ranking of each game is another message that is edited, with who has not played and the link to the web', async () => {
+  connected();
+  news({ ranking: 1, standings: 1 });
+  store.createGame(partyId, { name: 'Smash <Bros>', type: 'position' });
+  const smash = store.listGames(partyId).find((g) => g.type === 'position');
+  await score(ana, tetris, '1500');
+  const messages = await sent();
+  assert.equal(messages.length, 2);
+  const [text] = messages[1].text.split('\n\n<i>');
+  assert.equal(text, ['<b>Ranking de cada juego de Party</b>', '', '<b>🎮 Tetris</b>', '🥇 Ana: 1.500 pts', 'Sin jugar: Beto', '',
+    'Aún no ha jugado nadie: Pong y Smash &lt;Bros&gt;', '', 'Más detalles en la web: https://party.example.com'].join('\n'));
+  assert.ok(!text.includes(ana.token));
+
+  // This result is recorded with a position, and changes both messages.
+  calls = [];
+  telegram.track(partyId, () => store.addResult({ game: smash, player: beto, value: '1', match: 'new', rivals: String(ana.id) }));
+  await telegram.settled();
+  const edits = calls.filter((c) => c.method === 'editMessageText').map((c) => c.params);
+  assert.deepEqual(edits.map((e) => e.message_id), [501, 502]);
+  assert.match(edits[1].text, /<b>🎮 Smash &lt;Bros&gt;<\/b>\n🥇 Beto\nSin jugar: Ana/);
+});
+
+test('the ranking of each game always fits in a message', async () => {
+  connected();
+  news({ standings: 1 });
+  const name = (kind, i) => `${kind} ${i} `.padEnd(60, 'x');
+  store.addPlayers(partyId, Array.from({ length: 30 }, (_, i) => name('Player', i)).join('\n'));
+  const players = store.listPlayers(partyId);
+  const plain = (text) => text.replace(/<[^>]+>/g, '');
+  for (const [count, isCut] of [[2, false], [60, true]]) {
+    for (let i = store.listGames(partyId).length; i < count + 2; i++) store.createGame(partyId, { name: name('Game', i), type: 'points' });
+    for (const game of store.listGames(partyId)) players.forEach((player, i) => store.addResult({ game, player, value: String(i) }));
+    calls = [];
+    telegram.refreshAllBoards();
+    await telegram.settled();
+    const { text } = calls.find((c) => c.params.text).params;
+    assert.ok(plain(text).length <= 4096, `${plain(text).length}`);
+    assert.match(text, /…y \d+ más/);
+    assert.match(text, /https:\/\/party\.example\.com/);
+    assert.equal(/Juegos que no caben aquí: \d+/.test(text), isCut);
+  }
 });
 
 test('waits when Telegram asks to, and a rejected message does not affect the web', async () => {

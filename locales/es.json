@@ -348,6 +348,16 @@
   "Updated: {time}": "Actualizado: {time}",
   "A single message, updated with every change. Without sound.": "Un solo mensaje, que se actualiza con cada cambio. Sin sonido.",
   "Post the ranking again": "Publicar el ranking otra vez",
-  "The new ranking message replaces the previous one and does notify.": "El mensaje nuevo del ranking sustituye al anterior y sí avisa.",
-  "Add your bot and make it an administrator, with permission to manage topics, invite users and pin messages.": "Añade tu bot y hazlo administrador, con permiso para gestionar temas, invitar usuarios y fijar mensajes."
+  "Add your bot and make it an administrator, with permission to manage topics, invite users and pin messages.": "Añade tu bot y hazlo administrador, con permiso para gestionar temas, invitar usuarios y fijar mensajes.",
+  "The new message of a ranking replaces the previous one and does notify.": "El mensaje nuevo de un ranking sustituye al anterior y sí avisa.",
+  "Ranking of each game": "Ranking de cada juego",
+  "Ranking of each game of {party}": "Ranking de cada juego de {party}",
+  "Who plays each game and their position, in another message that is updated too.": "Quién juega a cada juego y en qué puesto va, en otro mensaje que también se actualiza.",
+  "Post the ranking of each game again": "Publicar el ranking de cada juego otra vez",
+  "{names} and {count} more": "{names} y {count} más",
+  "…and {count} more": "…y {count} más",
+  "Not played yet by: {players}": "Sin jugar: {players}",
+  "Nobody has played yet: {games}": "Aún no ha jugado nadie: {games}",
+  "More details on the web: {link}": "Más detalles en la web: {link}",
+  "Games that do not fit here: {count}": "Juegos que no caben aquí: {count}"
 }
