@@ -9,12 +9,19 @@ A mobile-first web app to record scores and see rankings at retro gaming parties
 
 The image is published to `ghcr.io/dodert/retro-party-manager:latest` every time `main` changes.
 
-1. **Copy the template** [`unraid/retro-party-manager.xml`](unraid/retro-party-manager.xml) to `/boot/config/plugins/dockerMan/templates-user/my-retro-party-manager.xml`.
+1. **Download the template** from [dodert/unraid-templates](https://github.com/dodert/unraid-templates) with this line in the Unraid terminal. Run it again to update the template.
+
+   ```sh
+   mkdir -p /boot/config/plugins/dockerMan/templates-user && curl -fsSL https://raw.githubusercontent.com/dodert/unraid-templates/main/retro-party-manager.xml -o /boot/config/plugins/dockerMan/templates-user/my-retro-party-manager.xml
+   ```
+
 2. In Unraid, go to **Docker > Add Container**, choose the `retro-party-manager` template and fill in the admin password and the public address.
 3. **Point your domain** to the container port with your reverse proxy and turn on HTTPS. The proxy must keep the `Host` header, send `X-Forwarded-For` and `X-Forwarded-Proto`, and allow 20 MB uploads.
 4. Open `https://your-domain/admin`.
 
 To update, pull the image again and recreate the container. The bottom of the admin pages shows the version in use, which is the start of its [commit](https://github.com/dodert/retro-party-manager/commits/main).
+
+The template and its icon are edited in [`unraid/`](unraid). When they change in `main`, the *Sync Unraid template* workflow copies them to `dodert/unraid-templates`. It needs the `TEMPLATES_TOKEN` secret: a fine-grained token with **Contents: Read and write** on that repository only.
 
 With Docker Compose: copy `.env.example` to `.env`, fill it in and run `docker compose up -d`.
 
