@@ -111,3 +111,7 @@ npm test
 The texts in the code are in English and their Spanish translation is in [`locales/es.json`](locales/es.json). The tests check that none is missing. To add a language, define it in [`src/i18n.js`](src/i18n.js) and create its `locales/<lang>.json`.
 
 The avatars are original drawings kept as text in [`src/avatars.js`](src/avatars.js). To add one, append it to the list and translate its name.
+
+## License
+
+[GPL-3.0](LICENSE)
