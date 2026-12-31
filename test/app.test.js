@@ -193,6 +193,39 @@ test('the admin can fill a party with real games and test players', async () => 
   assert.equal(store.listPlayers(partyId).length, 6);
 });
 
+test('test results are recorded by the test players only, more with each press', async () => {
+  const admin = await adminBrowser();
+  const page = `/admin/parties/${partyId}/settings`;
+  const add = (count) => admin.post(`/admin/parties/${partyId}/test-results`, { count }, { from: page });
+
+  assert.match((await admin.get(page)).text, /Genera antes participantes de prueba/);
+  await add(5);
+  assert.equal(store.partySummary(partyId).results.length, 0);
+
+  await admin.post(`/admin/parties/${partyId}/test-data`, { games: 6, players: 4 }, { from: page });
+  assert.equal((await add(1)).location, `${page}#test-results`);
+  assert.equal(store.partySummary(partyId).results.length, 1);
+  await add(1000);
+  assert.equal(store.partySummary(partyId).results.length, 1);
+  for (let i = 0; i < 20; i++) await add(5);
+
+  const { results, conflicts, games } = store.partySummary(partyId);
+  assert.equal(results.length, 101);
+  assert.ok(results.every((r) => /^Jugador de prueba \d$/.test(r.player_name)));
+  assert.deepEqual(new Set(results.map((r) => r.game_type)), new Set(['points', 'position']));
+  assert.equal(conflicts.length, 0);
+  for (const game of games.filter((g) => g.type === 'position')) {
+    const matches = store.listMatches(game);
+    assert.ok(matches.every((m) => m.players.length >= 2 && m.players.length <= store.positionLimit(game)));
+    // A match is completed before the next one starts.
+    assert.ok(matches.filter((m) => m.pending.length).length <= 1);
+  }
+
+  store.updateParty(partyId, { name: 'Party', status: 'closed' });
+  await add(1);
+  assert.equal(store.partySummary(partyId).results.length, 101);
+});
+
 test('a code works with or without the hyphen and in lower case', async () => {
   const code = ana.code.toLowerCase();
   const res = await browser().post('/enter', { code: `${code.slice(0, 4)}-${code.slice(4)}` });
