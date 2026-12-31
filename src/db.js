@@ -103,6 +103,39 @@ const MIGRATIONS = [
   ) WITHOUT ROWID;
   CREATE INDEX votes_by_game ON votes (game_id);
   `,
+  // The Telegram group of each party and what is posted in it. Without a language, the default one is used.
+  `
+  CREATE TABLE telegram (
+    party_id INTEGER PRIMARY KEY REFERENCES parties(id) ON DELETE CASCADE,
+    invite_link TEXT,
+    lang TEXT,
+    chat_id INTEGER,
+    chat_title TEXT,
+    topic_id INTEGER,
+    notify_voting INTEGER NOT NULL DEFAULT 1,
+    notify_records INTEGER NOT NULL DEFAULT 1,
+    notify_leader INTEGER NOT NULL DEFAULT 1,
+    notify_podium INTEGER NOT NULL DEFAULT 1,
+    ranking_minutes INTEGER NOT NULL DEFAULT 60,
+    last_ranking TEXT
+  );
+  INSERT INTO telegram (party_id) SELECT id FROM parties;
+  `,
+  // The ranking becomes a single message that is edited, instead of a new one from time to time.
+  `
+  ALTER TABLE telegram ADD COLUMN notify_ranking INTEGER NOT NULL DEFAULT 1;
+  UPDATE telegram SET notify_ranking = 0 WHERE ranking_minutes = 0;
+  ALTER TABLE telegram DROP COLUMN ranking_minutes;
+  ALTER TABLE telegram DROP COLUMN last_ranking;
+  ALTER TABLE telegram ADD COLUMN ranking_message_id INTEGER;
+  ALTER TABLE telegram ADD COLUMN ranking_text TEXT;
+  `,
+  // Another message that is edited: who plays each game and their rank.
+  `
+  ALTER TABLE telegram ADD COLUMN notify_standings INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE telegram ADD COLUMN standings_message_id INTEGER;
+  ALTER TABLE telegram ADD COLUMN standings_text TEXT;
+  `,
 ];
 
 export function openDb(dataDir) {

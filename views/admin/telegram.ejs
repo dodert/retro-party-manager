@@ -1,0 +1,65 @@
+<%- include('top') %>
+<h1>Telegram</h1>
+<% const base = `/admin/parties/${party.id}/telegram`; %>
+<% if (lastError) { %><p class="notice"><%= t('The last message has not been sent: {error}.', { error: t(lastError) }) %></p><% } %>
+<% if (!isConfigured) { %>
+  <section class="panel">
+    <h2><%= t('Connect the bot') %></h2>
+    <p><%= t('Create a bot with @BotFather in Telegram, put its token in the TELEGRAM_BOT_TOKEN variable of the container and restart it. Without a bot you can still invite people to the group.') %></p>
+  </section>
+<% } else if (!settings.chat_id) { %>
+  <form class="panel" method="post" action="<%= base %>/connect">
+    <h2><%= t('Connect the group') %></h2>
+    <ol class="steps">
+      <li><%= t('Create a group in Telegram and turn on Topics in its settings.') %></li>
+      <li><%= t('Add your bot and make it an administrator, with permission to manage topics, invite users and pin messages.') %></li>
+      <li><%= t('Send this message in the group:') %>
+        <input readonly value="/connect <%= connectCode %>" data-select aria-label="<%= t('Message for the group') %>">
+        <button type="button" class="small" data-copy="/connect <%= connectCode %>" data-copied="<%= t('Copied') %>" data-copy-failed="<%= t('Could not copy') %>"><%= t('Copy message') %></button></li>
+      <li><%= t('Press Connect. The bot creates a results topic where only it and the administrators can write, and leaves the general one to talk.') %></li>
+    </ol>
+    <button class="primary"><%= t('Connect') %></button>
+  </form>
+<% } else { %>
+  <section class="panel">
+    <h2><%= t('Connected to {group}', { group: settings.chat_title }) %></h2>
+    <% if (postable.length) { %>
+      <form class="actions" method="post" action="<%= base %>/post">
+        <% [['voting', t('Post the voting now')], ['ranking', t('Post the ranking again')], ['standings', t('Post the ranking of each game again')], ['podium', t('Post the podium now')]].filter(([kind]) => postable.includes(kind)).forEach(([kind, label]) => { %>
+          <button name="kind" value="<%= kind %>"><%= label %></button>
+        <% }) %>
+      </form>
+      <% if (postable.includes('ranking')) { %><p class="hint"><%= t('The new message of a ranking replaces the previous one and does notify.') %></p><% } %>
+    <% } else { %><p class="hint"><%= t('There is nothing to post yet.') %></p><% } %>
+  </section>
+  <form class="panel" method="post" action="<%= base %>/news">
+    <h2><%= t('What is posted') %></h2>
+    <% [['voting', settings.notify_voting, t('Voting'), t('When it opens and when the games are chosen.')], ['records', settings.notify_records, t('Records'), t('When someone beats the best score of a game. Without sound.')], ['leader', settings.notify_leader, t('Leader'), t('When the first place of the ranking changes. Without sound.')], ['podium', settings.notify_podium, t('Podium'), t('When the party is closed.')], ['ranking', settings.notify_ranking, t('Ranking'), t('A single message, updated with every change. Without sound.')], ['standings', settings.notify_standings, t('Ranking of each game'), t('Who plays each game and their position, in another message that is updated too.')]].forEach(([name, isOn, label, hint]) => { %>
+      <label class="choice"><input type="checkbox" name="<%= name %>" value="1" <%= isOn ? 'checked' : '' %>><span><strong><%= label %></strong><small><%= hint %></small></span></label>
+    <% }) %>
+    <button class="primary"><%= t('Save') %></button>
+  </form>
+<% } %>
+<form class="panel" method="post" action="<%= base %>/group">
+  <h2><%= t('Invitation') %></h2>
+  <label>
+    <%= t('Invitation link of the group') %>
+    <small><%= t('Players see a button to join on their page.') %></small>
+    <input type="url" name="inviteLink" value="<%= settings.invite_link ?? '' %>" placeholder="https://t.me/+…" maxlength="120">
+  </label>
+  <label><%= t('Language of the messages') %>
+    <select name="lang">
+      <% Object.entries(languages).forEach(([id, name]) => { %><option value="<%= id %>" <%= id === (settings.lang ?? defaultLang) ? 'selected' : '' %>><%= name %></option><% }) %>
+    </select>
+  </label>
+  <p class="actions">
+    <button class="primary"><%= t('Save') %></button>
+    <% if (invitation) { %><a class="button" href="https://wa.me/?text=<%= encodeURIComponent(invitation) %>" target="_blank" rel="noopener noreferrer"><%= t('Invite by WhatsApp') %></a><% } %>
+  </p>
+</form>
+<% if (settings.chat_id) { %>
+  <form method="post" action="<%= base %>/disconnect" data-confirm="<%= t('Stop posting in this group? Its topics and messages are kept, and connecting again creates a new results topic.') %>">
+    <button class="danger"><%= t('Disconnect the group') %></button>
+  </form>
+<% } %>
+<%- include('bottom') %>

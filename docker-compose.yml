@@ -12,6 +12,7 @@ services:
       BASE_URL: ${BASE_URL:?BASE_URL is missing in .env}
       TRUST_PROXY: ${TRUST_PROXY:-1}
       DEFAULT_LANG: ${DEFAULT_LANG:-es}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TZ: ${TZ:-Europe/Madrid}
     volumes:
       - ./data:/data

@@ -24,7 +24,7 @@ function readBallot(body) {
   return gameIds;
 }
 
-export function playerRoutes({ store, sessions, photos }) {
+export function playerRoutes({ store, sessions, photos, telegram }) {
   const router = Router();
   const limiter = createFailureLimiter({ max: 20, windowMs: 10 * 60 * 1000 });
 
@@ -83,6 +83,7 @@ export function playerRoutes({ store, sessions, photos }) {
 
   router.get('/party', requirePlayer, (req, res) => {
     const { me, party } = res.locals;
+    res.locals.telegramLink = store.findTelegram(party.id).invite_link;
     if (party.status === 'voting') {
       return res.render('player/voting', {
         title: party.name,
@@ -178,7 +179,7 @@ export function playerRoutes({ store, sessions, photos }) {
       const photo = await photos.save(req.file);
       try {
         requireOpen(party.id);
-        return record(photo);
+        return telegram.track(party.id, () => record(photo));
       } catch (err) {
         if (photo) await photos.remove([photo]);
         throw err;

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { isAvatar } from './avatars.js';
 import { UserError, notFound } from './errors.js';
+import { LANGUAGES } from './i18n.js';
 import { findConflicts, findUnconfirmed, rankGame, rankOverall, votePoints } from './ranking.js';
 import { SAMPLE_GAMES } from './sample-games.js';
 
@@ -115,6 +116,7 @@ export function createStore(db) {
       'INSERT INTO parties (name, event_date, created_at) VALUES (?, ?, ?)',
       cleanName(name), cleanDate(date), now(),
     );
+    run('INSERT INTO telegram (party_id) VALUES (?)', partyId);
     if (copyFrom) {
       const source = getParty(copyFrom);
       if (copyPlayers) listPlayers(source.id).forEach((p) => insertPlayer(partyId, p.name, p.avatar));
@@ -308,6 +310,47 @@ export function createStore(db) {
     games.forEach((g) => run('UPDATE games SET is_selected = ? WHERE id = ?', g.isSelected ? 1 : 0, g.id));
     run("UPDATE parties SET status = 'open' WHERE id = ? AND status = 'voting'", partyId);
   });
+
+  // Telegram
+
+  const findTelegram = (partyId) => get('SELECT * FROM telegram WHERE party_id = ?', partyId);
+
+  /** Parties whose group shows the ranking or the standings of the games. */
+  const listTelegramBoards = () =>
+    all('SELECT * FROM telegram WHERE chat_id IS NOT NULL AND (notify_ranking = 1 OR notify_standings = 1)');
+
+  const setInviteLink = (partyId, link) =>
+    run('UPDATE telegram SET invite_link = ? WHERE party_id = ?', link, partyId);
+
+  const updateTelegramGroup = tx((partyId, { inviteLink, lang }) => {
+    const link = String(inviteLink ?? '').trim();
+    if (link && !/^https:\/\/(t|telegram)\.me\/[\w+/-]{1,100}$/.test(link)) {
+      throw new UserError('Paste the invitation link of the group. It starts with https://t.me/.');
+    }
+    if (!Object.hasOwn(LANGUAGES, lang)) throw new UserError('Choose a language.');
+    setInviteLink(partyId, link || null);
+    run('UPDATE telegram SET lang = ? WHERE party_id = ?', lang, partyId);
+  });
+
+  const updateTelegramNews = (partyId, { voting, records, leader, podium, ranking, standings }) =>
+    run(`UPDATE telegram SET notify_voting = ?, notify_records = ?, notify_leader = ?, notify_podium = ?, notify_ranking = ?,
+           notify_standings = ?
+         WHERE party_id = ?`, ...[voting, records, leader, podium, ranking, standings].map((choice) => (choice ? 1 : 0)), partyId);
+
+  const connectTelegram = (partyId, { chatId, title, topicId }) =>
+    run(`UPDATE telegram SET chat_id = ?, chat_title = ?, topic_id = ?,
+           ranking_message_id = NULL, ranking_text = NULL, standings_message_id = NULL, standings_text = NULL
+         WHERE party_id = ?`, chatId, title, topicId, partyId);
+  /** The link goes too, because it belongs to the group. */
+  const disconnectTelegram = tx((partyId) => {
+    connectTelegram(partyId, { chatId: null, title: null, topicId: null });
+    setInviteLink(partyId, null);
+  });
+  /** Remembers which message shows a board, 'ranking' or 'standings', and its text to know when to edit it. */
+  const setBoardMessage = (partyId, board, messageId, text) => {
+    if (!['ranking', 'standings'].includes(board)) throw new Error(`Unknown board: ${board}`);
+    run(`UPDATE telegram SET ${board}_message_id = ?, ${board}_text = ? WHERE party_id = ?`, messageId, text, partyId);
+  };
 
   // Test data
 
@@ -544,6 +587,8 @@ export function createStore(db) {
     regenerateAccess, deletePlayer,
     listGames, getGame, createGame, updateGame, deleteGame,
     listVotes, setVotes, votingSummary, selectGames,
+    findTelegram, listTelegramBoards, setInviteLink, updateTelegramGroup, updateTelegramNews,
+    connectTelegram, disconnectTelegram, setBoardMessage,
     addTestData,
     getResult, listMatches, listPendingMatches, findPossibleDuplicate, positionLimit, addResult, correctResult, listChanges, getChange, deleteResult,
     partySummary,

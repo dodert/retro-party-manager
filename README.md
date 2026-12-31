@@ -36,6 +36,7 @@ Run a pre-release in a second container, with its own port and **its own data fo
 | `BASE_URL` | Recommended | Public address used in the links. Without it, the links use the address you open the admin with. |
 | `TRUST_PROXY` | No (1) | Reverse proxies in front: their addresses or how many there are. Set it to 0 if there are none. See [Security](#security). |
 | `DEFAULT_LANG` | No (`es`) | Language of the interface until each person chooses another: `es` or `en`. |
+| `TELEGRAM_BOT_TOKEN` | No | Token of the bot that posts in Telegram. See [Telegram](#telegram). |
 | `TZ` | No | Time zone for dates. Unraid sets it by itself. |
 | `PUID`, `PGID` | No (99, 100) | Owner of the data. |
 
@@ -69,6 +70,21 @@ In games by position, whoever records a new match chooses who they played agains
 - **Overall:** each game adds `100 × (players − rank + 1) / players`. Not playing adds 0 and tied players get the same. The formula is `overallPoints`, in [`src/ranking.js`](src/ranking.js).
 - **Unconfirmed match:** only one player has recorded it. It counts, but the admin sees it marked, with the rivals who are missing.
 - **Conflict:** two players with the same position in the same match. They and the admin see it until it is corrected.
+
+## Telegram
+
+A bot can post the news of each party in a Telegram group with two topics: one to talk, and one for results, which is closed so that only the bot and the administrators who can manage topics write in it.
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) and put its token in `TELEGRAM_BOT_TOKEN`. The token controls the bot: do not share it. The app only reads it from there, and never shows it or saves it in the database.
+2. Create a group in Telegram and turn on **Topics** in its settings.
+3. Add the bot to the group as an administrator, with permission to manage topics, invite users and pin messages.
+4. In the **Telegram** tab of the party, choose the language of the messages, send the message shown there in the group and press **Connect**. The bot renames the general topic, creates the results topic and saves an invitation link.
+
+It posts when voting opens, the chosen games, new records in games by points, changes of leader and the final podium. The ranking is a single pinned message that is edited with every change, instead of a new one each time. Another one, edited too, shows who plays each game and their rank, with a link to `BASE_URL`; with many games or players, it shows fewer players per game so that it fits in one message. Each one can be turned off, and the voting, the ranking and the podium can also be posted by hand. Records, leaders and both rankings arrive without sound, and single scores are not posted. The messages include the names of the players, so everyone in the group sees them.
+
+The same tab has a button to send the invitation by WhatsApp, and players see another one to join on their page. Both also work without a bot, by pasting the invitation link of the group.
+
+The app only makes outgoing requests to `api.telegram.org`, so no port has to be opened. If Telegram cannot be reached it tries again for about 13 minutes. Messages waiting to be sent are lost if the container restarts.
 
 ## Development
 

@@ -1,0 +1,311 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import test, { after, before, beforeEach } from 'node:test';
+import { createApp } from '../src/app.js';
+import { loadConfig } from '../src/config.js';
+
+const TOKEN = '123:test-token';
+const env = { ADMIN_USER: 'boss', ADMIN_PASSWORD: 'a-long-password', TELEGRAM_BOT_TOKEN: TOKEN, BASE_URL: 'https://party.example.com' };
+const CHAT = { id: -1001234567890, title: 'Retro <group>', is_forum: true };
+let dataDir, fake, server, base, store, db, telegram, cookie;
+let calls, replies;
+
+const listen = (handler) => new Promise((resolve) => {
+  const created = http.createServer(handler).listen(0, '127.0.0.1', () => resolve(created));
+});
+// The first cookie only clears the previous session.
+const sessionOf = (res) => res.headers.getSetCookie().at(-1).split(';')[0];
+const urlOf = (s) => `http://127.0.0.1:${s.address().port}`;
+
+before(async () => {
+  // Stands in for Telegram: keeps the calls and answers what each test sets.
+  fake = await listen(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const method = req.url.replace(`/bot${TOKEN}/`, '');
+    const params = JSON.parse(body);
+    calls.push({ method, params });
+    const reply = replies[method];
+    const result = (typeof reply === 'function' ? reply(params) : reply) ?? true;
+    const failed = Boolean(result.error_code);
+    res.writeHead(failed ? result.error_code : 200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(failed ? { ok: false, ...result } : { ok: true, result }));
+  });
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'party-telegram-'));
+  const created = createApp({ ...loadConfig({ ...env, DATA_DIR: dataDir }), telegramApi: urlOf(fake) });
+  ({ store, db, telegram } = created);
+  server = await listen(created.app);
+  base = urlOf(server);
+  const res = await fetch(`${base}/admin/login`, {
+    method: 'POST', redirect: 'manual', headers: { origin: base }, body: new URLSearchParams({ user: env.ADMIN_USER, password: env.ADMIN_PASSWORD }),
+  });
+  cookie = sessionOf(res);
+});
+after(() => {
+  for (const s of [server, fake]) {
+    s.close();
+    s.closeAllConnections();
+  }
+  db.close();
+  fs.rmSync(dataDir, { recursive: true });
+});
+
+let partyId, page, ana, beto, tetris;
+beforeEach(() => {
+  calls = [];
+  partyId = store.createParty({ name: 'Party' });
+  page = `/admin/parties/${partyId}/telegram`;
+  store.addPlayers(partyId, 'Ana\nBeto');
+  store.createGame(partyId, { name: 'Pong', type: 'points' });
+  store.createGame(partyId, { name: 'Tetris', type: 'points' });
+  [ana, beto] = store.listPlayers(partyId);
+  [, tetris] = store.listGames(partyId);
+  let messageId = 500;
+  replies = {
+    sendMessage: () => ({ message_id: ++messageId }),
+    getUpdates: () => [{ message: { chat: CHAT, text: `/connect ${telegram.connectCode(partyId)}` } }, { message: { chat: { id: 5 }, text: 'hi' } }, { my_chat_member: {} }],
+    getChat: CHAT,
+    getMe: { id: 9 },
+    getChatMember: { status: 'administrator', can_manage_topics: true },
+    createForumTopic: { message_thread_id: 77 },
+    createChatInviteLink: { invite_link: 'https://t.me/+abc_DEF-1' },
+  };
+});
+
+const get = async (url, headers = { cookie }) => (await fetch(base + url, { headers })).text();
+/** Sends a form and returns the message shown afterwards. */
+async function post(url, body = {}) {
+  const res = await fetch(base + url, {
+    method: 'POST', redirect: 'manual', headers: { cookie, origin: base, referer: base + page }, body: new URLSearchParams(body),
+  });
+  assert.equal(res.status, 303);
+  const flash = res.headers.getSetCookie().find((line) => line.startsWith('flash='));
+  return JSON.parse(decodeURIComponent(flash.slice('flash='.length).split(';')[0]));
+}
+/** Leaves on only this news. */
+const news = (chosen) => store.updateTelegramNews(partyId, chosen);
+const connected = () => store.connectTelegram(partyId, { chatId: CHAT.id, title: CHAT.title, topicId: 77 });
+async function sent() {
+  await telegram.settled();
+  return calls.filter((c) => c.method === 'sendMessage').map((c) => c.params);
+}
+const score = (player, game, value) => post(`/admin/games/${game.id}/results`, { playerId: player.id, value });
+
+test('a token that is not valid stops the start without being shown', () => {
+  assert.throws(() => loadConfig({ ...env, TELEGRAM_BOT_TOKEN: 'secret' }), (err) => /TELEGRAM_BOT_TOKEN/.test(err.message) && !err.message.includes('secret'));
+  assert.equal(loadConfig({ ...env, TELEGRAM_BOT_TOKEN: ' ' }).telegramToken, null);
+});
+
+test('connecting finds the group, prepares its topics and posts in the closed one', async () => {
+  assert.match(await get(page), new RegExp(`/connect ${telegram.connectCode(partyId)}`));
+  assert.equal((await post(`${page}/connect`)).type, 'ok');
+  assert.deepEqual(calls.map((c) => c.method), ['getUpdates', 'getChat', 'getMe', 'getChatMember', 'createForumTopic',
+    'editGeneralForumTopic', 'createChatInviteLink', 'closeForumTopic', 'sendMessage']);
+  const [message] = await sent();
+  assert.equal(message.chat_id, CHAT.id);
+  assert.equal(message.message_thread_id, 77);
+
+  const html = await get(page);
+  assert.match(html, /Retro &lt;group&gt;/);
+  assert.match(html, /https:\/\/wa\.me\/\?text=[^"]*t\.me%2F%2Babc_DEF-1/);
+  assert.ok(!html.includes(TOKEN));
+
+  const login = await fetch(`${base}/u/${ana.token}`, { redirect: 'manual' });
+  const session = sessionOf(login);
+  assert.match(await get('/party', { cookie: session }), /href="https:\/\/t\.me\/\+abc_DEF-1"/);
+
+  await post(`${page}/disconnect`);
+  assert.equal(store.findTelegram(partyId).chat_id, null);
+  assert.doesNotMatch(await get('/party', { cookie: session }), /t\.me/);
+});
+
+test('connecting explains what is missing in the group and changes nothing', async () => {
+  const cases = [
+    [{ getUpdates: [] }, /no ha llegado/],
+    [{ getChat: { ...CHAT, is_forum: undefined } }, /Activa los temas/],
+    [{ getChatMember: { status: 'administrator', can_manage_topics: false } }, /administrador/],
+    [{ getChatMember: { status: 'member' } }, /administrador/],
+    [{ getUpdates: { error_code: 401, description: 'Unauthorized' } }, /Unauthorized/],
+  ];
+  const initial = replies;
+  for (const [reply, expected] of cases) {
+    replies = { ...initial, ...reply };
+    const flash = await post(`${page}/connect`);
+    assert.equal(flash.type, 'error');
+    assert.match(flash.text, expected);
+  }
+  assert.equal(store.findTelegram(partyId).chat_id, null);
+  assert.ok(!calls.some((c) => c.method === 'createForumTopic'));
+});
+
+test('posts records and changes of leader, but not every score', async () => {
+  connected();
+  news({ voting: 1, records: 1, leader: 1, podium: 1 });
+  await score(ana, tetris, '1000');
+  await score(beto, tetris, '900');
+  await score(ana, tetris, '950');
+  assert.deepEqual(await sent(), []);
+
+  await score(beto, tetris, '2000');
+  const [message] = await sent();
+  assert.match(message.text, /Nuevo récord en Tetris: Beto, 2\.000 pts/);
+  assert.match(message.text, /Beto se pone en cabeza/);
+  assert.equal(message.disable_notification, true);
+
+  news({});
+  await score(ana, tetris, '3000');
+  assert.equal((await sent()).length, 1);
+});
+
+test('posts the voting, the chosen games and the podium, with names escaped', async () => {
+  connected();
+  news({ voting: 1, records: 1, leader: 1, podium: 1 });
+  store.renamePlayer(ana.id, '<b>Ana & co');
+  const settings = `/admin/parties/${partyId}/settings`;
+  await post(settings, { name: 'Party', status: 'voting', votingEndsAt: '2099-01-01T20:00', gamesToPlay: 1 });
+  await post(settings, { name: 'Party 2', status: 'voting', votingEndsAt: '2099-01-01T21:00', gamesToPlay: 1 });
+  await post(`/admin/parties/${partyId}/selection`, { games: tetris.id });
+  await score(ana, tetris, '1000');
+  await post(settings, { name: 'Party 2', status: 'closed' });
+
+  const texts = (await sent()).map((m) => m.text);
+  assert.equal(texts.length, 3);
+  assert.match(texts[0], /Votación abierta: Party/);
+  assert.match(texts[1], /• Tetris/);
+  assert.doesNotMatch(texts[1], /Pong/);
+  assert.match(texts[2], /🥇 &lt;b&gt;Ana &amp; co: 100 pts/);
+  assert.doesNotMatch(texts[2], /Beto/);
+});
+
+test('the ranking is one message, edited with every change', async () => {
+  connected();
+  news({ ranking: 1 });
+  store.updateTelegramGroup(partyId, { inviteLink: '', lang: 'en' });
+  const edits = () => calls.filter((c) => c.method === 'editMessageText').map((c) => c.params);
+  await score(ana, tetris, '10');
+  await score(beto, tetris, '20');
+  const [message, ...others] = await sent();
+  assert.match(message.text, /Ranking of Party.*\n🥇 Ana.*\n\n<i>Updated: /s);
+  assert.equal(message.disable_notification, true);
+  assert.deepEqual(others, []);
+  assert.equal(edits().length, 1);
+  assert.equal(edits()[0].message_id, 501);
+  assert.match(edits()[0].text, /🥇 Beto/);
+  assert.equal(calls.filter((c) => c.method === 'pinChatMessage').length, 1);
+
+  // A worse score changes nothing, and other changes are found later.
+  await score(beto, tetris, '5');
+  telegram.refreshAllBoards();
+  await telegram.settled();
+  assert.equal(edits().length, 1);
+  store.renamePlayer(ana.id, 'Eva');
+  telegram.refreshAllBoards();
+  await telegram.settled();
+  assert.match(edits()[1].text, /Eva/);
+
+  // The admin posts it again: the new message replaces the old one.
+  await post(`${page}/post`, { kind: 'ranking' });
+  assert.equal((await sent())[1].disable_notification, false);
+  assert.deepEqual(calls.filter((c) => c.method === 'deleteMessage').map((c) => c.params.message_id), [501]);
+  await score(ana, tetris, '30');
+  await telegram.settled();
+  assert.equal(edits()[2].message_id, 502);
+});
+
+test('changes that arrive together edit the ranking once, and a deleted one is posted again', async () => {
+  connected();
+  news({ ranking: 1 });
+  await score(ana, tetris, '10');
+  await telegram.settled();
+  calls = [];
+  ['20', '30', '40'].forEach((value) => telegram.track(partyId, () => store.addResult({ game: tetris, player: beto, value })));
+  await telegram.settled();
+  assert.deepEqual(calls.map((c) => c.method), ['editMessageText']);
+
+  replies.editMessageText = { error_code: 400, description: 'Bad Request: message to edit not found' };
+  await score(ana, tetris, '50');
+  assert.equal((await sent()).length, 1);
+  assert.equal(store.findTelegram(partyId).ranking_message_id, 502);
+
+  // Disconnecting with an update on its way does not stop the next group.
+  telegram.track(partyId, () => store.addResult({ game: tetris, player: beto, value: '60' }));
+  store.disconnectTelegram(partyId);
+  await telegram.settled();
+  connected();
+  await score(ana, tetris, '70');
+  assert.equal((await sent()).length, 2);
+});
+
+test('the ranking of each game is another message that is edited, with who has not played and the link to the web', async () => {
+  connected();
+  news({ ranking: 1, standings: 1 });
+  store.createGame(partyId, { name: 'Smash <Bros>', type: 'position' });
+  const smash = store.listGames(partyId).find((g) => g.type === 'position');
+  await score(ana, tetris, '1500');
+  const messages = await sent();
+  assert.equal(messages.length, 2);
+  const [text] = messages[1].text.split('\n\n<i>');
+  assert.equal(text, ['<b>Ranking de cada juego de Party</b>', '', '<b>🎮 Tetris</b>', '🥇 Ana: 1.500 pts', 'Sin jugar: Beto', '',
+    'Aún no ha jugado nadie: Pong y Smash &lt;Bros&gt;', '', 'Más detalles en la web: https://party.example.com'].join('\n'));
+  assert.ok(!text.includes(ana.token));
+
+  // This result is recorded with a position, and changes both messages.
+  calls = [];
+  telegram.track(partyId, () => store.addResult({ game: smash, player: beto, value: '1', match: 'new', rivals: String(ana.id) }));
+  await telegram.settled();
+  const edits = calls.filter((c) => c.method === 'editMessageText').map((c) => c.params);
+  assert.deepEqual(edits.map((e) => e.message_id), [501, 502]);
+  assert.match(edits[1].text, /<b>🎮 Smash &lt;Bros&gt;<\/b>\n🥇 Beto\nSin jugar: Ana/);
+});
+
+test('the ranking of each game always fits in a message', async () => {
+  connected();
+  news({ standings: 1 });
+  const name = (kind, i) => `${kind} ${i} `.padEnd(60, 'x');
+  store.addPlayers(partyId, Array.from({ length: 30 }, (_, i) => name('Player', i)).join('\n'));
+  const players = store.listPlayers(partyId);
+  const plain = (text) => text.replace(/<[^>]+>/g, '');
+  for (const [count, isCut] of [[2, false], [60, true]]) {
+    for (let i = store.listGames(partyId).length; i < count + 2; i++) store.createGame(partyId, { name: name('Game', i), type: 'points' });
+    for (const game of store.listGames(partyId)) players.forEach((player, i) => store.addResult({ game, player, value: String(i) }));
+    calls = [];
+    telegram.refreshAllBoards();
+    await telegram.settled();
+    const { text } = calls.find((c) => c.params.text).params;
+    assert.ok(plain(text).length <= 4096, `${plain(text).length}`);
+    assert.match(text, /…y \d+ más/);
+    assert.match(text, /https:\/\/party\.example\.com/);
+    assert.equal(/Juegos que no caben aquí: \d+/.test(text), isCut);
+  }
+});
+
+test('waits when Telegram asks to, and a rejected message does not affect the web', async () => {
+  connected();
+  news({ voting: 1, records: 1, leader: 1, podium: 1 });
+  store.addResult({ game: tetris, player: ana, value: '10' });
+  let attempts = 0;
+  replies.sendMessage = () => (++attempts === 1 ? { error_code: 429, description: 'Too Many Requests', parameters: { retry_after: 0.05 } } : { message_id: 1 });
+  assert.equal((await score(beto, tetris, '20')).type, 'ok');
+  await telegram.settled();
+  assert.equal(attempts, 2);
+
+  replies.sendMessage = { error_code: 403, description: 'bot was kicked' };
+  assert.equal((await score(ana, tetris, '30')).type, 'ok');
+  await telegram.settled();
+  assert.match(await get(page), /bot was kicked/);
+  assert.match((await post(`${page}/post`, { kind: 'ranking' })).text, /bot was kicked/);
+  replies.sendMessage = { message_id: 1 };
+  assert.equal((await post(`${page}/post`, { kind: 'ranking' })).type, 'ok');
+  assert.equal((await post(`${page}/post`, { kind: 'podium' })).type, 'error');
+  assert.doesNotMatch(await get(page), /bot was kicked/);
+});
+
+test('only accepts invitation links of Telegram', async () => {
+  for (const inviteLink of ['javascript:alert(1)', 'https://example.com/x', 'https://t.me.example.com/x', 'https://t.me/x"y']) {
+    assert.equal((await post(`${page}/group`, { inviteLink, lang: 'es' })).type, 'error', inviteLink);
+  }
+  assert.equal((await post(`${page}/group`, { inviteLink: 'https://t.me/+abc', lang: 'es' })).type, 'ok');
+});

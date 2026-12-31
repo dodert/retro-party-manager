@@ -45,12 +45,19 @@ export function loadConfig(env = process.env) {
     throw new Error(`DEFAULT_LANG must be one of: ${LANGUAGE_CODES.join(', ')}.`);
   }
 
+  const telegramToken = env.TELEGRAM_BOT_TOKEN?.trim() || null;
+  if (telegramToken && !/^\d+:[\w-]+$/.test(telegramToken)) {
+    throw new Error('TELEGRAM_BOT_TOKEN is not valid. Copy it whole from @BotFather.');
+  }
+
   return {
     adminUser,
     adminPassword,
     baseUrl,
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     defaultLang,
+    telegramToken,
+    telegramApi: 'https://api.telegram.org',
     // Commit the image was built from.
     version: env.APP_VERSION?.slice(0, 7) || 'dev',
     dataDir: path.resolve(env.DATA_DIR || './data'),
