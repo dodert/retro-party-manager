@@ -12,7 +12,7 @@
     <h2><%= t('Connect the group') %></h2>
     <ol class="steps">
       <li><%= t('Create a group in Telegram and turn on Topics in its settings.') %></li>
-      <li><%= t('Add your bot and make it an administrator, with permission to manage topics, invite users and pin messages.') %></li>
+      <li><%= t('Add your bot and make it an administrator, with permission to manage topics, delete messages, invite users and pin messages.') %></li>
       <li><%= t('Send this message in the group:') %>
         <input readonly value="/connect <%= connectCode %>" data-select aria-label="<%= t('Message for the group') %>">
         <button type="button" class="small" data-copy="/connect <%= connectCode %>" data-copied="<%= t('Copied') %>" data-copy-failed="<%= t('Could not copy') %>"><%= t('Copy message') %></button></li>
@@ -58,6 +58,11 @@
   </p>
 </form>
 <% if (settings.chat_id) { %>
+  <form class="panel" method="post" action="<%= base %>/reset" data-confirm="<%= t('Delete the results topic with all its messages, also those of other people, and start an empty one? This cannot be undone.') %>">
+    <h2><%= t('Start the results topic again') %></h2>
+    <p class="hint"><%= t('Deletes everything posted in the results topic. The topic to talk and the results of the party stay as they are. The bot needs permission to delete messages.') %></p>
+    <button class="danger"><%= t('Empty the results topic') %></button>
+  </form>
   <form method="post" action="<%= base %>/disconnect" data-confirm="<%= t('Stop posting in this group? Its topics and messages are kept, and connecting again creates a new results topic.') %>">
     <button class="danger"><%= t('Disconnect the group') %></button>
   </form>

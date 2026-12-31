@@ -77,10 +77,12 @@ A bot can post the news of each party in a Telegram group with two topics: one t
 
 1. Create a bot with [@BotFather](https://t.me/BotFather) and put its token in `TELEGRAM_BOT_TOKEN`. The token controls the bot: do not share it. The app only reads it from there, and never shows it or saves it in the database.
 2. Create a group in Telegram and turn on **Topics** in its settings.
-3. Add the bot to the group as an administrator, with permission to manage topics, invite users and pin messages.
+3. Add the bot to the group as an administrator, with permission to manage topics, delete messages, invite users and pin messages.
 4. In the **Telegram** tab of the party, choose the language of the messages, send the message shown there in the group and press **Connect**. The bot renames the general topic, creates the results topic and saves an invitation link.
 
 It posts when voting opens, the chosen games, new records in games by points, changes of leader and the final podium. The ranking is a single pinned message that is edited with every change, instead of a new one each time. Another one, edited too, shows who plays each game and their rank, with a link to `BASE_URL`; with many games or players, it shows fewer players per game so that it fits in one message. Each one can be turned off, and the voting, the ranking and the podium can also be posted by hand. Records, leaders and both rankings arrive without sound, and single scores are not posted. The messages include the names of the players, so everyone in the group sees them.
+
+To clean up after testing, **Empty the results topic** deletes that topic with all its messages and starts a new one. The results of the party are kept, so its rankings are posted again.
 
 The same tab has a button to send the invitation by WhatsApp, and players see another one to join on their page. Both also work without a bot, by pasting the invitation link of the group.
 

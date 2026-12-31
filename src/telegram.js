@@ -368,8 +368,7 @@ export function createTelegram({ config, store }) {
     }
 
     const { t } = translatorOf(store.findTelegram(party.id));
-    const topic = await call('createForumTopic', { chat_id: chat.id, name: t('Results') });
-    store.connectTelegram(party.id, { chatId: chat.id, title: chat.title, topicId: topic.message_thread_id });
+    await openResultsTopic(party, chat);
     codes.delete(party.id);
 
     // Useful but not essential: the group works without them.
@@ -378,15 +377,50 @@ export function createTelegram({ config, store }) {
       const link = await call('createChatInviteLink', { chat_id: chat.id, name: party.name.slice(0, 32) }).catch(() => null);
       if (link) store.setInviteLink(party.id, link.invite_link);
     }
+    await startResultsTopic(party);
+  });
 
-    // In a closed topic only those who can manage topics write, so this message also checks that the bot can.
-    await call('closeForumTopic', { chat_id: chat.id, message_thread_id: topic.message_thread_id });
-    await send(store.findTelegram(party.id), {
+  /**
+   * Deletes the results topic with all its messages and starts an empty one. The results of the party
+   * stay, so its rankings are posted again.
+   */
+  const reset = (party) => showErrors(async () => {
+    const settings = connection(party.id);
+    if (!settings) throw new UserError('This cannot be posted now.');
+    // Checked before deleting anything, because without both permissions it would be left halfway.
+    const me = await call('getMe');
+    const member = await call('getChatMember', { chat_id: settings.chat_id, user_id: me.id });
+    if (member.status !== 'administrator' || !member.can_manage_topics || !member.can_delete_messages) {
+      throw new UserError('Give the bot permission to delete messages and to manage topics in the group, and try again.');
+    }
+    try {
+      await call('deleteForumTopic', { chat_id: settings.chat_id, message_thread_id: settings.topic_id });
+    } catch (err) {
+      // Someone deleted it, or an earlier reset did not finish.
+      if (!/TOPIC_ID_INVALID|TOPIC_DELETED|thread not found/i.test(err.message)) throw err;
+    }
+    await openResultsTopic(party, { id: settings.chat_id, title: settings.chat_title });
+    await startResultsTopic(party);
+    refreshBoards(party.id);
+  });
+
+  async function openResultsTopic(party, chat) {
+    const { t } = translatorOf(store.findTelegram(party.id));
+    const topic = await call('createForumTopic', { chat_id: chat.id, name: t('Results') });
+    store.connectTelegram(party.id, { chatId: chat.id, title: chat.title, topicId: topic.message_thread_id });
+  }
+
+  /** In a closed topic only those who can manage topics write, so its first message also checks that the bot can. */
+  async function startResultsTopic(party) {
+    const settings = store.findTelegram(party.id);
+    const { t } = translatorOf(settings);
+    await call('closeForumTopic', { chat_id: settings.chat_id, message_thread_id: settings.topic_id });
+    await send(settings, {
       title: t('Results of {party}', { party: party.name }),
       lines: [t('The news of the party will be posted here. To talk, use the other topic.')],
     });
     lastErrors.delete(party.id);
-  });
+  }
 
   function invitation(party) {
     const settings = store.findTelegram(party.id);
@@ -396,7 +430,7 @@ export function createTelegram({ config, store }) {
 
   let timer;
   return {
-    isConfigured, connectCode, connect, invitation, postable, post, statusChanged, gamesChosen, track, refreshAllBoards,
+    isConfigured, connectCode, connect, reset, invitation, postable, post, statusChanged, gamesChosen, track, refreshAllBoards,
     lastError: (partyId) => lastErrors.get(partyId)?.message,
     /** Resolves when everything queued so far has been sent or dropped. */
     settled: () => Promise.all(queues.values()),

@@ -122,6 +122,37 @@ test('connecting finds the group, prepares its topics and posts in the closed on
   assert.doesNotMatch(await get('/party', { cookie: session }), /t\.me/);
 });
 
+test('emptying the results topic replaces it with a new one and posts the rankings again', async () => {
+  connected();
+  news({ ranking: 1 });
+  await score(ana, tetris, '10');
+  await telegram.settled();
+  calls = [];
+
+  // Without the permission, nothing is deleted.
+  assert.match((await post(`${page}/reset`)).text, /eliminar mensajes/);
+  assert.ok(!calls.some((c) => c.method === 'deleteForumTopic'));
+  assert.equal(store.findTelegram(partyId).topic_id, 77);
+
+  replies.getChatMember = { status: 'administrator', can_manage_topics: true, can_delete_messages: true };
+  replies.createForumTopic = { message_thread_id: 88 };
+  assert.equal((await post(`${page}/reset`)).type, 'ok');
+  assert.deepEqual(calls.filter((c) => c.method === 'deleteForumTopic').map((c) => c.params), [{ chat_id: CHAT.id, message_thread_id: 77 }]);
+  const messages = await sent();
+  assert.deepEqual(messages.map((m) => m.message_thread_id), [88, 88]);
+  assert.match(messages[1].text, /Ana/);
+  assert.equal(store.partySummary(partyId).results.length, 1);
+
+  // It also works if the topic is already gone, but any other failure stops it.
+  replies.deleteForumTopic = { error_code: 400, description: 'Bad Request: message thread not found' };
+  assert.equal((await post(`${page}/reset`)).type, 'ok');
+  calls = [];
+  replies.deleteForumTopic = { error_code: 403, description: 'Forbidden' };
+  assert.equal((await post(`${page}/reset`)).type, 'error');
+  assert.ok(!calls.some((c) => c.method === 'createForumTopic'));
+  await telegram.settled();
+});
+
 test('connecting explains what is missing in the group and changes nothing', async () => {
   const cases = [
     [{ getUpdates: [] }, /no ha llegado/],
