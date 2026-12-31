@@ -125,6 +125,12 @@ export function adminRoutes({ config, store, sessions, photos, telegram }) {
     done(req, res, telegramPage(party), 'Group connected. The bot has posted its first message.');
   });
 
+  router.post('/parties/:partyId/telegram/reset', async (req, res) => {
+    const { party } = res.locals;
+    await telegram.reset(party);
+    done(req, res, telegramPage(party), 'Results topic emptied. The rankings are posted again if there are results.');
+  });
+
   router.post('/parties/:partyId/telegram/disconnect', (req, res) => {
     const { party } = res.locals;
     store.disconnectTelegram(party.id);
