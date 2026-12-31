@@ -367,14 +367,12 @@
   "A single message, updated with every change. Without sound.": "Un solo mensaje, que se actualiza con cada cambio. Sin sonido.",
   "Post the ranking again": "Publicar el ranking otra vez",
   "Add your bot and make it an administrator, with permission to manage topics, delete messages, invite users and pin messages.": "Añade tu bot y hazlo administrador, con permiso para gestionar temas, eliminar mensajes, invitar usuarios y fijar mensajes.",
-  "The new message of a ranking replaces the previous one and does notify.": "El mensaje nuevo de un ranking sustituye al anterior y sí avisa.",
   "Ranking of each game": "Ranking de cada juego",
   "Ranking of each game of {party}": "Ranking de cada juego de {party}",
   "Who plays each game and their position, in another message that is updated too.": "Quién juega a cada juego y en qué puesto va, en otro mensaje que también se actualiza.",
   "Post the ranking of each game again": "Publicar el ranking de cada juego otra vez",
   "{names} and {count} more": "{names} y {count} más",
   "…and {count} more": "…y {count} más",
-  "Not played yet by: {players}": "Sin jugar: {players}",
   "Nobody has played yet: {games}": "Aún no ha jugado nadie: {games}",
   "More details on the web: {link}": "Más detalles en la web: {link}",
   "Games that do not fit here: {count}": "Juegos que no caben aquí: {count}",
@@ -389,5 +387,11 @@
   "So that the party organiser can find you and the bot can mention you in the Telegram group, where everyone would see it.": "Para que el organizador de la party pueda localizarte y el bot pueda mencionarte en el grupo de Telegram, donde lo verían todos.",
   "To open a chat with the player and, if mentions are on, to mention them in the group. Leave it empty to remove it.": "Para abrir un chat con el participante y, si las menciones están activadas, mencionarlo en el grupo. Déjalo vacío para quitarlo.",
   "Mentions": "Menciones",
-  "Records, leaders and the podium mention the players who have a Telegram user name, and everyone in the group sees it.": "Los récords, los líderes y el podio mencionan a los participantes que tienen usuario de Telegram, y lo ve todo el grupo."
+  "Records, leaders and the podium mention the players who have a Telegram user name, and everyone in the group sees it.": "Los récords, los líderes y el podio mencionan a los participantes que tienen usuario de Telegram, y lo ve todo el grupo.",
+  "The new message replaces the previous one and does notify.": "El mensaje nuevo sustituye al anterior y sí avisa.",
+  "Still to play in {party}": "Sin jugar en {party}",
+  "Everyone has played every game! 🎉": "¡Todos han jugado a todo! 🎉",
+  "Post who has not played again": "Publicar quién falta por jugar otra vez",
+  "Still to play": "Sin jugar",
+  "Who has not played each game yet, in another message that is updated too.": "Quién no ha jugado aún a cada juego, en otro mensaje que también se actualiza."
 }

@@ -144,6 +144,13 @@ const MIGRATIONS = [
   `
   ALTER TABLE telegram ADD COLUMN notify_mentions INTEGER NOT NULL DEFAULT 1;
   `,
+  // Who has not played each game leaves the standings and gets its own message, also edited.
+  `
+  ALTER TABLE telegram ADD COLUMN notify_missing INTEGER NOT NULL DEFAULT 1;
+  UPDATE telegram SET notify_missing = notify_standings;
+  ALTER TABLE telegram ADD COLUMN missing_message_id INTEGER;
+  ALTER TABLE telegram ADD COLUMN missing_text TEXT;
+  `,
 ];
 
 export function openDb(dataDir) {

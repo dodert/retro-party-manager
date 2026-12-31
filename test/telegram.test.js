@@ -297,26 +297,37 @@ test('changes that arrive together edit the ranking once, and a deleted one is p
   assert.equal((await sent()).length, 2);
 });
 
-test('the ranking of each game is another message that is edited, with who has not played and the link to the web', async () => {
+test('the ranking of each game is another message that is edited, with the link to the web, and who has not played is a third one', async () => {
   connected();
-  news({ ranking: 1, standings: 1 });
+  news({ ranking: 1, standings: 1, missing: 1 });
   store.createGame(partyId, { name: 'Smash <Bros>', type: 'position' });
   const smash = store.listGames(partyId).find((g) => g.type === 'position');
   await score(ana, tetris, '1500');
   const messages = await sent();
-  assert.equal(messages.length, 2);
-  const [text] = messages[1].text.split('\n\n<i>');
-  assert.equal(text, ['<b>Ranking de cada juego de Party</b>', '', '<b>🎮 Tetris</b>', '🥇 Ana: 1.500 pts', 'Sin jugar: Beto', '',
-    'Aún no ha jugado nadie: Pong y Smash &lt;Bros&gt;', '', 'Más detalles en la web: https://party.example.com'].join('\n'));
+  assert.equal(messages.length, 3);
+  assert.deepEqual(calls.filter((c) => c.method === 'pinChatMessage').map((c) => c.params.message_id), [501, 502]);
+  const [text, missing] = messages.slice(1).map((m) => m.text.split('\n\n<i>')[0]);
+  assert.equal(text, ['<b>Ranking de cada juego de Party</b>', '', '<b>🎮 Tetris</b>', '🥇 Ana: 1.500 pts', '', 'Más detalles en la web: https://party.example.com'].join('\n'));
+  assert.equal(missing, ['<b>Sin jugar en Party</b>', '', '<b>🎮 Tetris</b>', 'Beto', '',
+    'Aún no ha jugado nadie: Pong y Smash &lt;Bros&gt;'].join('\n'));
   assert.ok(!text.includes(ana.token));
 
-  // This result is recorded with a position, and changes both messages.
+  // This result is recorded with a position, and changes the three messages.
   calls = [];
   telegram.track(partyId, () => store.addResult({ game: smash, player: beto, value: '1', match: 'new', rivals: String(ana.id) }));
   await telegram.settled();
   const edits = calls.filter((c) => c.method === 'editMessageText').map((c) => c.params);
-  assert.deepEqual(edits.map((e) => e.message_id), [501, 502]);
-  assert.match(edits[1].text, /<b>🎮 Smash &lt;Bros&gt;<\/b>\n🥇 Beto\nSin jugar: Ana/);
+  assert.deepEqual(edits.map((e) => e.message_id), [501, 502, 503]);
+  assert.match(edits[1].text, /<b>🎮 Smash &lt;Bros&gt;<\/b>\n🥇 Beto\n/);
+  assert.match(edits[2].text, /<b>🎮 Smash &lt;Bros&gt;<\/b>\nAna\n/);
+
+  store.addResult({ game: tetris, player: beto, value: '1' });
+  store.addResult({ game: smash, player: ana, value: '2', match: 'new', rivals: String(beto.id) });
+  const pong = store.listGames(partyId).find((g) => g.name === 'Pong');
+  [ana, beto].forEach((player) => store.addResult({ game: pong, player, value: '1' }));
+  telegram.refreshAllBoards();
+  await telegram.settled();
+  assert.match(calls.findLast((c) => c.params.message_id === 503).params.text, /¡Todos han jugado a todo!/);
 });
 
 test('the ranking of each game always fits in a message', async () => {
@@ -338,6 +349,18 @@ test('the ranking of each game always fits in a message', async () => {
     assert.match(text, /https:\/\/party\.example\.com/);
     assert.equal(/Juegos que no caben aquí: \d+/.test(text), isCut);
   }
+});
+
+test('who has not played always fits in a message', async () => {
+  connected();
+  news({ missing: 1 });
+  store.addPlayers(partyId, Array.from({ length: 30 }, (_, i) => `Player ${i} `.padEnd(60, 'x')).join('\n'));
+  for (let i = 0; i < 60; i++) store.createGame(partyId, { name: `Game ${i} `.padEnd(60, 'x'), type: 'points' });
+  for (const game of store.listGames(partyId).slice(1)) store.addResult({ game, player: ana, value: '1' });
+  telegram.refreshAllBoards();
+  const [{ text }] = await sent();
+  assert.ok(text.replace(/<[^>]+>/g, '').length <= 4096);
+  assert.match(text, /y 30 más[^]*Juegos que no caben aquí: \d+[^]*Aún no ha jugado nadie/);
 });
 
 test('waits when Telegram asks to, and a rejected message does not affect the web', async () => {
