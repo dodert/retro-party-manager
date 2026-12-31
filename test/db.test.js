@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import Database from 'better-sqlite3';
 import { openDb } from '../src/db.js';
 
 test('a database from the first version is upgraded and keeps its data', () => {
@@ -37,6 +38,20 @@ test('a database from the first version is upgraded and keeps its data', () => {
   assert.equal(db.prepare('SELECT COUNT(*) FROM telegram').pluck().get(), 2);
   assert.equal(db.prepare('SELECT COUNT(*) FROM result_changes').pluck().get(), 0);
   assert.deepEqual(db.prepare('SELECT * FROM match_players').all(), [{ match_id: 1, player_id: 1 }]);
+  db.close();
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('a database from a newer version is rejected and left as it was', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'party-db-'));
+  let db = openDb(dir);
+  const newer = db.pragma('user_version', { simple: true }) + 1;
+  db.pragma(`user_version = ${newer}`);
+  db.close();
+
+  assert.throws(() => openDb(dir), /newer version of the app/);
+  db = new Database(path.join(dir, 'party.db'));
+  assert.equal(db.pragma('user_version', { simple: true }), newer);
   db.close();
   fs.rmSync(dir, { recursive: true });
 });

@@ -156,10 +156,15 @@ const MIGRATIONS = [
 export function openDb(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true });
   const db = new Database(path.join(dataDir, 'party.db'));
+  const version = db.pragma('user_version', { simple: true });
+  if (version > MIGRATIONS.length) {
+    db.close();
+    throw new Error(`The database is from a newer version of the app (database ${version}, this app supports up to ${MIGRATIONS.length}). `
+      + 'Update the image, or restore the backup made before updating. Nothing has been changed.');
+  }
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.transaction(() => {
-    const version = db.pragma('user_version', { simple: true });
     MIGRATIONS.slice(version).forEach((sql) => db.exec(sql));
     db.pragma(`user_version = ${MIGRATIONS.length}`);
   })();

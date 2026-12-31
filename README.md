@@ -59,6 +59,8 @@ Run a pre-release in a second container, with its own port and **its own data fo
 
 Everything is in the data folder: `party.db*` and `photos/`. Stop the container before copying it.
 
+Make a copy before updating if you may want to go back: an update can upgrade the database, and an older image does not start with an upgraded one.
+
 ## Voting for the games
 
 1. Create the party, add the candidate games and send the players their links.
