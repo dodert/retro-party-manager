@@ -338,9 +338,9 @@ export function createStore(db) {
 
   const findTelegram = (partyId) => get('SELECT * FROM telegram WHERE party_id = ?', partyId);
 
-  /** Parties whose group shows the ranking or the standings of the games. */
+  /** Parties whose group shows a board: the ranking, the standings of the games or who is missing in them. */
   const listTelegramBoards = () =>
-    all('SELECT * FROM telegram WHERE chat_id IS NOT NULL AND (notify_ranking = 1 OR notify_standings = 1)');
+    all('SELECT * FROM telegram WHERE chat_id IS NOT NULL AND (notify_ranking = 1 OR notify_standings = 1 OR notify_missing = 1)');
 
   const setInviteLink = (partyId, link) =>
     run('UPDATE telegram SET invite_link = ? WHERE party_id = ?', link, partyId);
@@ -355,23 +355,24 @@ export function createStore(db) {
     run('UPDATE telegram SET lang = ? WHERE party_id = ?', lang, partyId);
   });
 
-  const updateTelegramNews = (partyId, { voting, records, leader, podium, ranking, standings, mentions }) =>
+  const updateTelegramNews = (partyId, { voting, records, leader, podium, ranking, standings, missing, mentions }) =>
     run(`UPDATE telegram SET notify_voting = ?, notify_records = ?, notify_leader = ?, notify_podium = ?, notify_ranking = ?,
-           notify_standings = ?, notify_mentions = ?
-         WHERE party_id = ?`, ...[voting, records, leader, podium, ranking, standings, mentions].map((choice) => (choice ? 1 : 0)), partyId);
+           notify_standings = ?, notify_missing = ?, notify_mentions = ?
+         WHERE party_id = ?`, ...[voting, records, leader, podium, ranking, standings, missing, mentions].map((choice) => (choice ? 1 : 0)), partyId);
 
   const connectTelegram = (partyId, { chatId, title, topicId }) =>
     run(`UPDATE telegram SET chat_id = ?, chat_title = ?, topic_id = ?,
-           ranking_message_id = NULL, ranking_text = NULL, standings_message_id = NULL, standings_text = NULL
+           ranking_message_id = NULL, ranking_text = NULL, standings_message_id = NULL, standings_text = NULL,
+           missing_message_id = NULL, missing_text = NULL
          WHERE party_id = ?`, chatId, title, topicId, partyId);
   /** The link goes too, because it belongs to the group. */
   const disconnectTelegram = tx((partyId) => {
     connectTelegram(partyId, { chatId: null, title: null, topicId: null });
     setInviteLink(partyId, null);
   });
-  /** Remembers which message shows a board, 'ranking' or 'standings', and its text to know when to edit it. */
+  /** Remembers which message shows a board, 'ranking', 'standings' or 'missing', and its text to know when to edit it. */
   const setBoardMessage = (partyId, board, messageId, text) => {
-    if (!['ranking', 'standings'].includes(board)) throw new Error(`Unknown board: ${board}`);
+    if (!['ranking', 'standings', 'missing'].includes(board)) throw new Error(`Unknown board: ${board}`);
     run(`UPDATE telegram SET ${board}_message_id = ?, ${board}_text = ? WHERE party_id = ?`, messageId, text, partyId);
   };
 

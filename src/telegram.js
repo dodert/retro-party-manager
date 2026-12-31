@@ -11,7 +11,8 @@ const MAX_LINES = 30;
 const MAX_LENGTH = 3800;
 const MAX_NAMES = 8;
 // The messages that are edited when they change, in the order in which they are first posted.
-const BOARDS = ['ranking', 'standings'];
+const BOARDS = ['ranking', 'standings', 'missing'];
+const PINNED_BOARDS = ['ranking', 'standings'];
 const MINUTE = 60_000;
 const UNREACHABLE = 'Telegram cannot be reached';
 
@@ -135,6 +136,29 @@ export function createTelegram({ config, store }) {
     `${place(translator, row, nameOf(row.player))}: ${translator.t('{points} pts', { points: translator.number(row.total) })}`));
   const withPoints = (overall) => overall.filter((row) => row.total > 0);
 
+  const lengthOf = (lines) => lines.reduce((sum, line) => sum + (line.heading ?? line).length + 1, 0);
+
+  /**
+   * Lines of the games and the ending of a message, within what Telegram accepts. `section` gives the
+   * lines of a game with up to `max` players, and the first of `limits` that fits is used for all.
+   */
+  function fitGames({ t }, games, section, limits, ending) {
+    const room = MAX_LENGTH - lengthOf(ending);
+    let sections;
+    for (const max of limits) {
+      sections = games.map((game) => section(game, max));
+      if (lengthOf(sections.flat()) <= room) break;
+    }
+    const total = sections.length;
+    while (lengthOf(sections.flat()) > room) sections.pop();
+    const hidden = total - sections.length;
+    return [...sections.flat(), ...(hidden ? ['', t('Games that do not fit here: {count}', { count: hidden })] : []), ...ending];
+  }
+
+  const shortList = ({ t, list }, items, max) => (items.length > max
+    ? t('{names} and {count} more', { names: items.slice(0, max).join(', '), count: items.length - max })
+    : list(items));
+
   const messages = {
     voting(party, { t, dateTime }) {
       return {
@@ -154,41 +178,35 @@ export function createTelegram({ config, store }) {
     },
     /** Who plays each game and their rank, with as many players per game as fit. */
     standings(party, translator) {
-      const { t, list, resultValue } = translator;
-      const { gameRankings, players } = store.partySummary(party.id);
-      const names = (items) => (items.length > MAX_NAMES
-        ? t('{names} and {count} more', { names: items.slice(0, MAX_NAMES).join(', '), count: items.length - MAX_NAMES })
-        : list(items));
-      const played = gameRankings.filter(({ rows }) => rows.length);
-      const unplayed = gameRankings.filter(({ rows }) => !rows.length).map(({ game }) => game.name);
-
-      const section = ({ game, rows }, max) => {
-        const missing = players.filter((p) => !rows.some((row) => row.player.id === p.id)).map((p) => p.name);
-        return ['', { heading: `🎮 ${game.name}` },
-          ...rows.slice(0, max).map((row) => place(translator, row) + (game.type === 'points' ? `: ${resultValue('points', row.best)}` : '')),
-          ...(rows.length > max ? [t('…and {count} more', { count: rows.length - max })] : []),
-          ...(missing.length ? [t('Not played yet by: {players}', { players: names(missing) })] : [])];
-      };
-      const ending = [
-        ...(unplayed.length ? ['', t('Nobody has played yet: {games}', { games: names(unplayed) })] : []),
-        ...(config.baseUrl ? ['', t('More details on the web: {link}', { link: config.baseUrl })] : []),
-      ];
-      const lengthOf = (lines) => lines.reduce((sum, line) => sum + (line.heading ?? line).length + 1, 0);
-      const room = MAX_LENGTH - lengthOf(ending);
-
-      let sections;
-      for (const max of [10, 5, 3, 1]) {
-        sections = played.map((ranking) => section(ranking, max));
-        if (lengthOf(sections.flat()) <= room) break;
-      }
-      let hidden = 0;
-      while (lengthOf(sections.flat()) > room) {
-        sections.pop();
-        hidden++;
-      }
+      const { t, resultValue } = translator;
+      const played = store.partySummary(party.id).gameRankings.filter(({ rows }) => rows.length);
+      const section = ({ game, rows }, max) => ['', { heading: `🎮 ${game.name}` },
+        ...rows.slice(0, max).map((row) => place(translator, row) + (game.type === 'points' ? `: ${resultValue('points', row.best)}` : '')),
+        ...(rows.length > max ? [t('…and {count} more', { count: rows.length - max })] : [])];
+      const ending = config.baseUrl ? ['', t('More details on the web: {link}', { link: config.baseUrl })] : [];
       return {
         title: t('Ranking of each game of {party}', { party: party.name }),
-        lines: [...sections.flat(), ...(hidden ? ['', t('Games that do not fit here: {count}', { count: hidden })] : []), ...ending],
+        lines: fitGames(translator, played, section, [10, 9, 8, 7, 6, 5, 4, 3, 2, 1], ending),
+      };
+    },
+    /** Who has not played each game yet. */
+    missing(party, translator) {
+      const { t } = translator;
+      const { gameRankings, players } = store.partySummary(party.id);
+      const games = gameRankings.map(({ game, rows }) => ({
+        name: game.name,
+        isPlayed: rows.length > 0,
+        missing: players.filter((p) => !rows.some((row) => row.player.id === p.id)).map((p) => p.name),
+      }));
+      const unplayed = games.filter((game) => !game.isPlayed).map((game) => game.name);
+      const incomplete = games.filter((game) => game.isPlayed && game.missing.length);
+      const ending = unplayed.length ? ['', t('Nobody has played yet: {games}', { games: shortList(translator, unplayed, MAX_NAMES) })] : [];
+      const section = ({ name, missing }, max) => ['', { heading: `🎮 ${name}` }, shortList(translator, missing, max)];
+      return {
+        title: t('Still to play in {party}', { party: party.name }),
+        lines: incomplete.length || unplayed.length
+          ? fitGames(translator, incomplete, section, [Infinity, 20, 10, 5, 3, 1], ending)
+          : [t('Everyone has played every game! 🎉')],
       };
     },
     podium(party, translator, settings) {
@@ -204,7 +222,7 @@ export function createTelegram({ config, store }) {
     return party.status === 'closed' ? [...BOARDS, 'podium'] : BOARDS;
   }
 
-  // Boards: the ranking and the standings of each game. One message per party, edited when it changes.
+  // Boards: the ranking, the standings of each game and who has not played them. One message per party, edited when it changes.
 
   const boardText = (settings, board) => format(messages[board](store.getParty(settings.party_id), translatorOf(settings)));
   const boardId = (settings, board) => settings?.[`${board}_message_id`];
@@ -221,8 +239,10 @@ export function createTelegram({ config, store }) {
     const text = boardText(settings, board);
     const { message_id: id } = await sendText(settings, withTime(settings, text), isSilent);
     store.setBoardMessage(settings.party_id, board, id, text);
-    // Useful but not essential, and the bot may lack the permission.
-    await call('pinChatMessage', { chat_id: settings.chat_id, message_id: id, disable_notification: true }).catch(() => {});
+    if (PINNED_BOARDS.includes(board)) {
+      // Useful but not essential, and the bot may lack the permission.
+      await call('pinChatMessage', { chat_id: settings.chat_id, message_id: id, disable_notification: true }).catch(() => {});
+    }
     const previous = boardId(settings, board);
     if (previous) await call('deleteMessage', { chat_id: settings.chat_id, message_id: previous }).catch(() => {});
   }
