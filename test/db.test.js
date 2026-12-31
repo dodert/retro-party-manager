@@ -42,25 +42,6 @@ test('a database from the first version is upgraded and keeps its data', () => {
   fs.rmSync(dir, { recursive: true });
 });
 
-test('a database whose version was lowered by an old image starts again and keeps its data', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'party-db-'));
-  let db = openDb(dir);
-  const latest = db.pragma('user_version', { simple: true });
-  db.exec(`
-    INSERT INTO parties (name, created_at) VALUES ('Connected', '2026-12-31'), ('From the old image', '2026-12-31');
-    INSERT INTO telegram (party_id, chat_title) VALUES (1, 'Friends');
-  `);
-  db.pragma('user_version = 5');
-  db.close();
-
-  db = openDb(dir);
-  assert.equal(db.pragma('user_version', { simple: true }), latest);
-  assert.deepEqual(db.prepare('SELECT party_id, chat_title FROM telegram ORDER BY party_id').raw().all(),
-    [[1, 'Friends'], [2, null]]);
-  db.close();
-  fs.rmSync(dir, { recursive: true });
-});
-
 test('a database from a newer version is rejected and left as it was', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'party-db-'));
   let db = openDb(dir);

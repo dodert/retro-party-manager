@@ -151,33 +151,7 @@ const MIGRATIONS = [
   ALTER TABLE telegram ADD COLUMN missing_message_id INTEGER;
   ALTER TABLE telegram ADD COLUMN missing_text TEXT;
   `,
-  // Parties created by an old image on a newer database have no Telegram settings.
-  `
-  INSERT OR IGNORE INTO telegram (party_id) SELECT id FROM parties;
-  `,
 ];
-
-const columnsOf = (db) => db.prepare(`
-  SELECT t.name || '.' || c.name FROM sqlite_master t, pragma_table_info(t.name) c
-  WHERE t.type = 'table' AND t.name NOT LIKE 'sqlite_%' ORDER BY 1
-`).pluck().all().join();
-
-// The first images wrote their own version on databases that a newer one had already upgraded.
-// The tables tell which migrations were really applied, so that they are not run again.
-function appliedVersion(db, version) {
-  if (version === 0 || version === MIGRATIONS.length) return version;
-  const columns = columnsOf(db);
-  const reference = new Database(':memory:');
-  try {
-    for (const [i, sql] of MIGRATIONS.entries()) {
-      reference.exec(sql);
-      if (i + 1 >= version && columnsOf(reference) === columns) return i + 1;
-    }
-    return version;
-  } finally {
-    reference.close();
-  }
-}
 
 export function openDb(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true });
@@ -191,7 +165,7 @@ export function openDb(dataDir) {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.transaction(() => {
-    MIGRATIONS.slice(appliedVersion(db, version)).forEach((sql) => db.exec(sql));
+    MIGRATIONS.slice(version).forEach((sql) => db.exec(sql));
     db.pragma(`user_version = ${MIGRATIONS.length}`);
   })();
   return db;
