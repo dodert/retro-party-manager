@@ -3,7 +3,7 @@ import { createFailureLimiter, safeEqual } from '../auth.js';
 import { UserError, notFound } from '../errors.js';
 import { setFlash } from '../flash.js';
 import { SAMPLE_GAMES } from '../sample-games.js';
-import { MAX_TEST_PLAYERS } from '../store.js';
+import { MAX_TEST_PLAYERS, MAX_TEST_RESULTS, testPlayerName } from '../store.js';
 
 export function adminRoutes({ config, store, sessions, photos, telegram }) {
   const router = Router();
@@ -69,9 +69,12 @@ export function adminRoutes({ config, store, sessions, photos, telegram }) {
   })));
   router.get('/parties/:partyId/voting', partyPage('voting', 'Voting', (req, party) => store.votingSummary(party.id)));
   router.get('/parties/:partyId/ranking', partyPage('ranking', 'Ranking'));
-  router.get('/parties/:partyId/settings', partyPage('settings', 'Settings', () => ({
+  router.get('/parties/:partyId/settings', partyPage('settings', 'Settings', (req, party) => ({
     maxTestGames: SAMPLE_GAMES.length,
     maxTestPlayers: MAX_TEST_PLAYERS,
+    maxTestResults: MAX_TEST_RESULTS,
+    testResultCount: Number(req.query.count) || 5,
+    testResultsProblem: store.testResultsProblem(party.id),
   })));
   router.get('/parties/:partyId/players', partyPage('players', 'Players', (req) => ({
     baseUrl: config.baseUrl ?? `${req.protocol}://${req.get('host')}`,
@@ -143,14 +146,27 @@ export function adminRoutes({ config, store, sessions, photos, telegram }) {
   });
 
   router.post('/parties/:partyId/test-data', (req, res) => {
-    const { party, t } = res.locals;
+    const { party } = res.locals;
     const added = store.addTestData(party.id, {
       games: req.body?.games,
       players: req.body?.players,
-      playerName: (number) => t('Test player {number}', { number }),
+      playerName: (number) => testPlayerName(res.locals, number),
     });
     done(req, res, `/admin/parties/${party.id}/settings`,
       'Test data added. Games: {games}. Players: {players}.', added);
+  });
+
+  router.post('/parties/:partyId/test-results', (req, res) => {
+    const { party } = res.locals;
+    const count = Number(req.body?.count);
+    if (!Number.isInteger(count) || count < 1 || count > MAX_TEST_RESULTS) {
+      throw new UserError('Enter a number between 1 and {max}.', { params: { max: MAX_TEST_RESULTS } });
+    }
+    // One by one, so that each has its own news in Telegram.
+    for (let i = 0; i < count; i++) telegram.track(party.id, () => store.addTestResult(party.id));
+    // Back to the button and with the same number, to press it again.
+    done(req, res, `/admin/parties/${party.id}/settings?count=${count}#test-results`,
+      count === 1 ? 'Test result added.' : '{count} test results added.', { count });
   });
 
   // Players

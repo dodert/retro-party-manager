@@ -336,3 +336,19 @@ test('only accepts invitation links of Telegram', async () => {
   }
   assert.equal((await post(`${page}/group`, { inviteLink: 'https://t.me/+abc', lang: 'es' })).type, 'ok');
 });
+
+test('test results reach the group like the ones of the players', async () => {
+  connected();
+  news({ records: true, ranking: true, standings: true });
+  store.addTestData(partyId, { games: 0, players: 3, playerName: (number) => `Test player ${number}` });
+  const add = () => post(`/admin/parties/${partyId}/test-results`, { count: 5 });
+  assert.equal((await add()).type, 'ok');
+  assert.ok((await sent()).some((m) => /Test player \d/.test(m.text)));
+
+  calls = [];
+  for (let i = 0; i < 4; i++) {
+    await add();
+    await telegram.settled();
+  }
+  assert.ok(calls.some((c) => c.method === 'editMessageText'));
+});

@@ -28,6 +28,15 @@
   <label><%= t('Number of players (up to {max})', { max: maxTestPlayers }) %><input type="number" name="players" value="8" min="0" max="<%= maxTestPlayers %>" required></label>
   <button><%= t('Generate test data') %></button>
 </form>
+<form class="panel" id="test-results" method="post" action="/admin/parties/<%= party.id %>/test-results">
+  <h2><%= t('Test results') %></h2>
+  <p><%= t('Each press adds new random results, as if the test players were recording them. If the party has a Telegram group, its ranking and news are updated too.') %></p>
+  <p><%= t('Real players do not get any, but they do share the ranking. Deleting the test players also deletes their results.') %></p>
+  <p><strong><%= t('Results in the party: {count}', { count: number(results.length) }) %></strong></p>
+  <% if (testResultsProblem) { %><p class="notice"><%= t(testResultsProblem) %></p><% } %>
+  <label><%= t('Number of results (up to {max})', { max: maxTestResults }) %><input type="number" name="count" value="<%= testResultCount %>" min="1" max="<%= maxTestResults %>" required></label>
+  <button <%= testResultsProblem ? 'disabled' : '' %>><%= t('Add test results') %></button>
+</form>
 <form method="post" action="/admin/parties/<%= party.id %>/delete" data-confirm="<%= t('Delete the party with all its players, games, results and photos? This cannot be undone.') %>">
   <button class="danger"><%= t('Delete party') %></button>
 </form>
